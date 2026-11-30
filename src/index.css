@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-50: #eef6fc;
+  --color-brand-100: #d9eaf8;
+  --color-brand-200: #b9d8ef;
+  --color-brand-300: #88bee2;
+  --color-brand-400: #559fce;
+  --color-brand-500: #337fb4;
+  --color-brand-600: #256596;
+  --color-brand-700: #1e527c;
+  --color-brand-800: #1c4567;
+  --color-brand-900: #1c3b58;
+  --color-brand-950: #12283e;
+  --font-sans: "Inter", "Noto Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: #f8fafc;
+}
+
+:root.dark {
+  color-scheme: dark;
+  background: #020617;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+::selection {
+  color: #12283e;
+  background: #b9d8ef;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+:root.dark {
+  color: #f1f5f9;
+}
+
+:root.dark .bg-white {
+  background-color: #0f172a !important;
+}
+
+:root.dark .bg-slate-50 {
+  background-color: #1e293b !important;
+}
+
+:root.dark .bg-blue-50 {
+  background-color: #172554 !important;
+  color: #93c5fd !important;
+}
+
+:root.dark .border-slate-100,
+:root.dark .border-slate-200,
+:root.dark .border-slate-300 {
+  border-color: #334155 !important; /* slate-700 */
+}
+
+:root.dark input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+:root.dark select,
+:root.dark textarea {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+:root.dark select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+:root.dark .text-slate-900,
+:root.dark .text-slate-800,
+:root.dark .text-slate-700 {
+  color: #f1f5f9 !important;
+}
+
+:root.dark .text-slate-600,
+:root.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+:root.dark .text-blue-700,
+:root.dark .text-blue-800 {
+  color: #60a5fa !important;
+}
+
+:root.dark [class*="bg-white/"] {
+  background-color: rgba(15, 23, 42, 0.9) !important;
+}
+
+:root.dark [class*="bg-white/"] {
+  color: #e2e8f0 !important;
+}
+
+:root.dark .bg-slate-100 {
+  background-color: rgba(30, 41, 59, 0.7) !important;
+}

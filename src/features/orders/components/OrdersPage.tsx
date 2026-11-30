@@ -1,0 +1,128 @@
+import { Link, useNavigate } from 'react-router';
+import { PackageCheck } from 'lucide-react';
+
+import { useApp } from '../../../context/AppContext';
+import { useCustomerServices } from '../../../services/customer/useCustomerServices';
+import { useAsyncResource } from '../../../hooks/useAsyncResource';
+import {
+  formatVnd,
+  formatOrderStatus,
+  formatDateTime,
+} from '../../../utils/formatters';
+import type { MotorbikeModel, OrderBooking } from '../../../types';
+
+export const OrdersPage = () => {
+  const { language, currentUser } = useApp();
+  const en = language === 'en';
+  const services = useCustomerServices();
+  const navigate = useNavigate();
+
+  // Resources
+  const resource = useAsyncResource<OrderBooking[]>(
+    () => services.orders.list(),
+    [services]
+  );
+  const catalog = useAsyncResource<MotorbikeModel[]>(
+    () => services.catalog.list(),
+    [services]
+  );
+
+  // Filtered orders for the current user
+  const orders = (resource.data ?? []).filter(
+    (order) => !currentUser || order.userId === currentUser.id
+  );
+
+  const getVehicleName = (order: OrderBooking) => {
+    if (!en) return order.vehicleModelName;
+    const model = catalog.data?.find((m) => m.id === order.vehicleModelId);
+    return model?.nameEn ?? order.vehicleModelName;
+  };
+
+  return (
+    <main className="mx-auto max-w-4xl px-4 py-6 pb-28">
+      {/* Header */}
+      <h1 className="text-3xl font-bold">
+        {en ? 'Your orders' : 'Đơn hàng của bạn'}
+      </h1>
+      <p className="mt-2 text-sm text-slate-500">
+        {en
+          ? 'Track your reservations, deposit status and dealership balance.'
+          : 'Theo dõi giữ xe, tình trạng tiền cọc và khoản còn lại tại đại lý.'}
+      </p>
+
+      {/* Loading State */}
+      {resource.status === 'loading' && (
+        <p className="py-10 text-center">
+          {en ? 'Loading orders…' : 'Đang tải đơn hàng…'}
+        </p>
+      )}
+
+      {/* Error State */}
+      {resource.status === 'error' && (
+        <div className="py-10 text-center">
+          <p>{en ? 'Could not load orders.' : 'Chưa tải được đơn hàng.'}</p>
+          <button
+            onClick={resource.retry}
+            className="mt-2 text-blue-700 underline"
+          >
+            {en ? 'Try again' : 'Thử lại'}
+          </button>
+        </div>
+      )}
+
+      {/* Success State */}
+      {resource.status === 'success' &&
+        (orders.length ? (
+          /* Order List */
+          <div className="mt-5 space-y-3">
+            {orders.map((order) => (
+              <button
+                key={order.id}
+                onClick={() => navigate(`/orders/${order.id}`)}
+                className="flex w-full items-center gap-4 rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-slate-300"
+              >
+                <img
+                  src={order.vehicleImage}
+                  alt=""
+                  className="size-20 rounded-xl object-cover"
+                />
+
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">
+                    {getVehicleName(order)}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {order.orderCode} · {formatOrderStatus(order.status, language)}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {formatDateTime(order.createdAt, language)}
+                  </span>
+                  <span className="mt-2 block text-sm font-semibold text-blue-800">
+                    {formatVnd(order.totalPrice, language)}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {order.status === 'CANCELLED' ? (en ? 'Reservation cancelled' : 'Đơn đã hủy') : order.status === 'COMPLETED' ? (en ? 'Paid in full' : 'Đã thanh toán đầy đủ') : `${order.status === 'PENDING' ? (en ? 'Deposit due' : 'Cọc cần thanh toán') : (en ? 'Deposit paid' : 'Đã thanh toán cọc')}: ${formatVnd(order.depositAmount, language)} · ${['DOCS_PROCESSING', 'READY_FOR_HANDOVER'].includes(order.status) ? (en ? 'Balance recorded' : 'Đã ghi nhận số dư') : (en ? 'Due at dealership' : 'Còn tại đại lý')}: ${formatVnd(['DOCS_PROCESSING', 'READY_FOR_HANDOVER'].includes(order.status) ? 0 : (order.remainingBalance ?? Math.max(0, order.totalPrice - order.depositAmount)), language)}`}
+                  </span>
+                </span>
+
+                <PackageCheck className="size-5 shrink-0 text-blue-700" />
+              </button>
+            ))}
+          </div>
+        ) : (
+          /* Empty State */
+          <div className="mt-8 rounded-2xl bg-white p-10 text-center">
+            <h2 className="font-semibold">
+              {en ? 'No orders yet' : 'Bạn chưa có đơn hàng'}
+            </h2>
+            <Link
+              to="/catalog"
+              className="mt-4 inline-block rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white"
+            >
+              {en ? 'Browse catalog' : 'Khám phá xe'}
+            </Link>
+          </div>
+        ))}
+    </main>
+  );
+};

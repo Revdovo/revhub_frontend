@@ -1,0 +1,118 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam shadowing false
+skinparam nodesep 20
+skinparam ranksep 60
+skinparam ArrowColor #526579
+
+skinparam usecase {
+  BackgroundColor #F7FAFF
+  BorderColor #315B8A
+  BackgroundColor<<cus>> #E6F0FF
+  BorderColor<<cus>> #2F6DB5
+  BackgroundColor<<sel>> #E4F6EC
+  BorderColor<<sel>> #2E8B57
+  BackgroundColor<<adm>> #FFF1DE
+  BorderColor<<adm>> #D98324
+  BackgroundColor<<shared>> #EEEEEE
+  BorderColor<<shared>> #6B7C8F
+}
+
+actor Customer as customer
+actor Seller as seller
+actor Admin as admin
+actor "Stripe" as stripe
+actor "Supabase Auth\n(Email delivery)" as authmail
+actor "AI provider\n(Google Gemini / OpenRouter)" as ai
+
+rectangle "RevHub" {
+  package "Customer application" {
+    usecase "Browse and search\nvehicle catalog" as UC_Catalog <<cus>>
+    usecase "View vehicle details\nand reviews" as UC_Details <<cus>>
+    usecase "Manage favorites\nand cart" as UC_Cart <<cus>>
+    usecase "Create order and\npay deposit" as UC_Checkout <<cus>>
+    usecase "View order and\npayment status" as UC_OrderStatus <<cus>>
+    usecase "Cancel pending\nunpaid order" as UC_Cancel <<cus>>
+    usecase "Request full deposit\nrefund" as UC_Refund <<cus>>
+    usecase "Schedule showroom\nappointment" as UC_Appointment <<cus>>
+    usecase "Review a completed\npurchase" as UC_Review <<cus>>
+    usecase "Manage profile" as UC_Profile <<cus>>
+    usecase "Change password" as UC_ChangePassword <<cus>>
+    usecase "Request password\nrecovery" as UC_Reset <<cus>>
+    usecase "Read and acknowledge\nnotifications" as UC_Notifications <<shared>>
+    usecase "Ask AI for vehicle\nconsultation" as UC_Chat <<cus>>
+    usecase "Request test ride" as UC_TestRide <<cus>>
+  }
+  package "Seller workspace" {
+    usecase "View assigned leads,\ntasks and orders" as UC_SellerWork <<sel>>
+    usecase "Record follow-up\noutcome" as UC_Followup <<sel>>
+    usecase "Manage assigned\norder lifecycle" as UC_SellerOrder <<sel>>
+    usecase "Place and manage\nvehicle hold" as UC_Hold <<sel>>
+    usecase "Record dealer\nbalance payment" as UC_Balance <<sel>>
+    usecase "Respond to escalated\nAI conversations" as UC_Handoff <<sel>>
+    usecase "View sales performance\n(7/30/90 days)" as UC_SellerAnalytics <<sel>>
+  }
+  package "Admin workspace" {
+    usecase "Manage catalog,\nvariants and inventory" as UC_Inventory <<adm>>
+    usecase "Manage staff accounts\nand handover" as UC_Staff <<adm>>
+    usecase "Assign leads and\nreview approvals" as UC_LeadAdmin <<adm>>
+    usecase "Triage test-ride\nrequests" as UC_RideAdmin <<adm>>
+    usecase "Configure business\nand AI settings" as UC_Settings <<adm>>
+    usecase "Review activity\naudit trail" as UC_Audit <<adm>>
+    usecase "View operations\noverview" as UC_AdminOverview <<adm>>
+    usecase "View sales performance\nand filter by Seller" as UC_AdminAnalytics <<adm>>
+    usecase "Review and retry\ndeposit refunds" as UC_RefundReview <<adm>>
+  }
+}
+
+customer -- UC_Catalog
+customer -- UC_Details
+customer -- UC_Cart
+customer -- UC_Checkout
+customer -- UC_OrderStatus
+customer -- UC_Cancel
+customer -- UC_Refund
+customer -- UC_Appointment
+customer -- UC_Review
+customer -- UC_Profile
+customer -- UC_ChangePassword
+customer -- UC_Reset
+customer -- UC_Notifications
+customer -- UC_Chat
+customer -- UC_TestRide
+seller -- UC_SellerWork
+seller -- UC_Followup
+seller -- UC_SellerOrder
+seller -- UC_Hold
+seller -- UC_Balance
+seller -- UC_Handoff
+seller -- UC_SellerAnalytics
+seller -- UC_Notifications
+admin -- UC_Inventory
+admin -- UC_Staff
+admin -- UC_LeadAdmin
+admin -- UC_RideAdmin
+admin -- UC_Settings
+admin -- UC_Audit
+admin -- UC_AdminOverview
+admin -- UC_AdminAnalytics
+admin -- UC_RefundReview
+admin -- UC_Notifications
+stripe -- UC_Checkout
+stripe -- UC_RefundReview
+authmail -- UC_Reset
+ai -- UC_Chat
+
+note right of UC_Balance
+Payment receipt is recorded
+by staff; it is not a bank
+provider reconciliation.
+end note
+note bottom of UC_Reset
+Reset email delivery requires
+Supabase Auth SMTP/configuration
+and an allowed redirect URL.
+end note
+@enduml

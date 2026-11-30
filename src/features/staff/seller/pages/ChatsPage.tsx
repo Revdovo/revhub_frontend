@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, LoaderCircle, MessageCircle, Package, Send, UserRound } from 'lucide-react';
+import { staffChatServices, type StaffChatConversation, type StaffChatDetail, type StaffChatMessage, type StaffChatProduct } from '../../../../services/staff/chatServices';
+import { formatVnd } from '../../../../utils/formatters';
+import { streamApiEvents } from '../../../../services/apiClient';
+import { parseMessageContent } from '../../../chatbot/xmlParser';
+
+const formatTime = (value?: string) => value ? new Date(value).toLocaleString() : '';
+
+export function SellerChatsPage() {
+  const [inbox, setInbox] = useState<StaffChatConversation[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [detail, setDetail] = useState<StaffChatDetail | null>(null);
+  const [products, setProducts] = useState<StaffChatProduct[]>([]);
+  const [productSearch, setProductSearch] = useState('');
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const loadInbox = useCallback(async () => {
+    try {
+      const rows = await staffChatServices.list();
+      setInbox(rows);
+      setSelectedId((current) => current && rows.some((row) => row.id === current) ? current : rows[0]?.id || '');
+      setError('');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Không tải được hộp thư.'); }
+    finally { setLoading(false); }
+  }, []);
+
+  const loadConversation = useCallback(async (id: string) => {
+    try {
+      const result = await staffChatServices.detail(id);
+      setDetail(result);
+      setError('');
+    }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Không tải được hội thoại.'); }
+  }, []);
+
+  useEffect(() => {
+    let stopped = false;
+    let controller: AbortController | undefined;
+    void loadInbox();
+    const connect = async () => {
+      while (!stopped) {
+        controller = new AbortController();
+        try {
+          await streamApiEvents('/staff/chats/events', controller.signal, (event) => {
+            void loadInbox();
+            if (selectedId && (event.type === 'heartbeat' || event.conversationId === selectedId)) void loadConversation(selectedId);
+          }, () => void loadInbox());
+        } catch { /* Reconnect below; inbox refresh is also triggered on stream open. */ }
+        if (!stopped) await new Promise((resolve) => window.setTimeout(resolve, 1200));
+      }
+    };
+    void connect();
+    return () => { stopped = true; controller?.abort(); };
+  }, [loadInbox, loadConversation, selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) { setDetail(null); return; }
+    let active = true;
+    let controller: AbortController | undefined;
+    const refresh = async () => { try { await loadConversation(selectedId); } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : 'Không tải được hội thoại.'); } };
+    void refresh();
+    const connect = async () => {
+      while (active) {
+        controller = new AbortController();
+        try {
+          await streamApiEvents(`/staff/chats/${encodeURIComponent(selectedId)}/events`, controller.signal, () => void refresh(), () => void refresh());
+        } catch { /* Reconnect and reload full history to catch up. */ }
+        if (active) await new Promise((resolve) => window.setTimeout(resolve, 1200));
+      }
+    };
+    void connect();
+    return () => { active = false; controller?.abort(); };
+  }, [selectedId, loadConversation]);
+
+  useEffect(() => { void staffChatServices.products(productSearch).then(setProducts).catch(() => setProducts([])); }, [productSearch]);
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [detail?.messages.length]);
+
+  const mutate = async (action: () => Promise<unknown>) => {
+    if (!selectedId || busy) return;
+    setBusy(true); setError('');
+    try {
+      const result = await action() as { status?: string };
+      if (result?.status === 'AI_ACTIVE' || result?.status === 'CLOSED') { setSelectedId(''); setDetail(null); await loadInbox(); }
+      else { await loadConversation(selectedId); await loadInbox(); }
+    }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Thao tác chưa hoàn tất.'); await loadInbox(); }
+    finally { setBusy(false); }
+  };
+
+  const send = async (event: FormEvent) => {
+    event.preventDefault(); const trimmed = message.trim(); if (!trimmed || !selectedId || busy) return;
+    setBusy(true); setError('');
+    try { await staffChatServices.reply(selectedId, trimmed); setMessage(''); await loadConversation(selectedId); await loadInbox(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Không gửi được tin nhắn.'); }
+    finally { setBusy(false); }
+  };
+
+  const renderMessage = (item: StaffChatMessage) => {
+    if (item.sender === 'SYSTEM') return <div key={item.id} className="my-3 text-center text-xs text-slate-500">{item.message}</div>;
+    const content = parseMessageContent(item.message, item.card);
+    const mine = item.sender === 'SELLER';
+    return <div key={item.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+      <div className={mine
+        ? 'max-w-[78%] rounded-2xl rounded-br-md bg-blue-700 px-4 py-3 text-white'
+        : item.sender === 'AI'
+          ? 'max-w-[78%] rounded-2xl rounded-bl-md bg-indigo-50 px-4 py-3 text-slate-800 dark:bg-indigo-950/50 dark:text-slate-100'
+          : 'max-w-[78%] rounded-2xl rounded-bl-md bg-white px-4 py-3 text-slate-800 shadow-sm dark:bg-slate-800 dark:text-slate-100'}>
+        <div className="mb-1 text-[10px] font-semibold opacity-70">{mine ? 'Bạn · Seller' : item.sender === 'AI' ? 'Trợ lý AI' : 'Khách hàng'}</div>
+        {content.text && <p className="whitespace-pre-wrap text-sm leading-5">{content.text}</p>}
+        {content.card && (
+          <div className={mine
+            ? 'mt-2 rounded-xl border border-white/20 bg-white/10 p-3'
+            : 'mt-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900'}>
+            <div className="font-semibold">{content.card.name}</div>
+            {content.card.price ? <div className="mt-1 text-xs">{formatVnd(content.card.price)}</div> : null}
+            <a
+              className="mt-2 inline-block text-xs font-semibold underline"
+              href={'/products/' + encodeURIComponent(content.card.productModelId)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Mở trang sản phẩm
+            </a>
+          </div>
+        )}
+        {content.recommendations && content.recommendations.length > 0 && (
+          <div className="mt-2 space-y-2 border-t border-slate-200/50 pt-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Xe gợi ý ({content.recommendations.length}):</div>
+            {content.recommendations.map((rec) => (
+              <div key={rec.productModelId || rec.name} className="rounded-lg border border-slate-200 bg-white p-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                <div className="font-semibold">{rec.name}</div>
+                {rec.price ? <div className="text-blue-600 dark:text-blue-400">{formatVnd(rec.price)}</div> : null}
+                {rec.reason && <div className="mt-0.5 text-[11px] text-slate-500">{rec.reason}</div>}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="mt-1 text-right text-[10px] opacity-60">{formatTime(item.created_at)}</div>
+      </div>
+    </div>;
+  };
+
+  return <div className="h-full p-4 md:p-6">
+    <div className="mb-4 flex items-center gap-3"><div className="grid size-10 place-items-center rounded-xl bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"><MessageCircle size={20} /></div><div><h1 className="text-xl font-bold">Hội thoại khách hàng</h1><p className="text-sm text-slate-500">Nhận tư vấn đang chờ, xem lịch sử AI và hỗ trợ khách trực tiếp.</p></div></div>
+    {error && <div role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">{error}</div>}
+    <div className="grid h-[calc(100%-4rem)] min-h-[420px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 md:grid-cols-[300px_minmax(0,1fr)]">
+      <aside className="flex min-h-0 flex-col border-b border-slate-200 dark:border-slate-800 md:border-b-0 md:border-r">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800"><h2 className="font-semibold">Hộp thư</h2><button onClick={() => void loadInbox()} aria-label="Tải lại hộp thư" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><LoaderCircle size={16} /></button></div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {loading ? <div className="p-5 text-sm text-slate-500">Đang tải hội thoại…</div> : inbox.length === 0 ? <div className="p-5 text-sm text-slate-500">Chưa có cuộc trò chuyện nào đang chờ hoặc được giao.</div> : inbox.map((item) => <button key={item.id} onClick={() => { setSelectedId(item.id); void loadConversation(item.id); }} className={`w-full border-b border-slate-100 p-4 text-left hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/70 ${item.id === selectedId ? 'bg-blue-50 dark:bg-blue-950/30' : ''}`}>
+            <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">Khách tư vấn · {item.id.slice(0, 8)}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${item.status === 'WAITING_FOR_SELLER' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{item.status === 'WAITING_FOR_SELLER' ? 'Đang chờ' : 'Đang chat'}</span></div>
+            <p className="mt-1 truncate text-xs text-slate-500">{(() => {
+              const preview = parseMessageContent(item.lastMessage?.message ?? '', item.lastMessage?.card);
+              return preview.text || (preview.card ? `Đã gửi card: ${preview.card.name}` : (preview.recommendations?.[0] ? `Gợi ý: ${preview.recommendations[0].name}` : 'Chưa có tin nhắn'));
+            })()}</p><p className="mt-1 text-[10px] text-slate-400">{item.assignedSellerName ? `Phụ trách: ${item.assignedSellerName} · ` : ''}{formatTime(item.updatedAt)}</p>
+          </button>)}
+        </div>
+      </aside>
+
+      {!detail ? <div className="grid place-items-center text-sm text-slate-500"><div className="text-center"><UserRound className="mx-auto mb-2" /><p>Chọn một hội thoại để xem lịch sử.</p></div></div> : <section className="flex min-h-0 flex-col">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800"><div><h2 className="font-semibold">Khách tư vấn · {detail.id.slice(0, 8)}</h2><p className="text-xs text-slate-500">Chat gắn với tài khoản được lưu để khách xem lại; phiên cũ chưa gắn tài khoản hết hạn sau 90 ngày.</p></div><div className="flex flex-wrap gap-2">
+          {detail.status === 'WAITING_FOR_SELLER' && <button disabled={busy} onClick={() => void mutate(() => staffChatServices.claim(detail.id))} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Check size={14} /> Nhận tư vấn</button>}
+          {detail.status === 'HUMAN_ACTIVE' && <><button disabled={busy} onClick={() => void mutate(() => staffChatServices.returnToAi(detail.id))} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">Trả về AI</button><button disabled={busy} onClick={() => void mutate(() => staffChatServices.close(detail.id))} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50">Kết thúc</button></>}
+        </div></header>
+        <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4 dark:bg-slate-950/30">{detail.messages.map(renderMessage)}<div ref={bottomRef} /></div>
+        {detail.status === 'HUMAN_ACTIVE' ? <div className="space-y-3 border-t border-slate-200 p-3 dark:border-slate-800">
+          <form onSubmit={send} className="flex gap-2"><input maxLength={1200} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Nhập tin nhắn cho khách…" className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"/><button disabled={busy || !message.trim()} className="inline-flex items-center gap-1 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Send size={14}/> Gửi</button></form>
+          <details className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"><summary className="cursor-pointer text-sm font-semibold"><span className="inline-flex items-center gap-2"><Package size={16}/> Chèn card sản phẩm</span></summary><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Tìm mẫu xe…" className="my-3 w-full rounded-lg border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"/><div className="max-h-44 space-y-2 overflow-y-auto">{products.map((product) => <div key={product.productModelId} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><div><div className="text-sm font-semibold">{product.name}</div><div className="text-xs text-slate-500">{formatVnd(product.price)} · {product.brand}</div></div><button disabled={busy} onClick={() => void mutate(() => staffChatServices.sendProductCard(detail.id, product.productModelId))} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Gửi card</button></div>)}</div></details>
+        </div> : <div className="border-t border-slate-200 p-3 text-center text-xs text-slate-500 dark:border-slate-800">{detail.status === 'WAITING_FOR_SELLER' ? 'Nhận hội thoại để bắt đầu trả lời khách.' : 'Hội thoại đã kết thúc hoặc đã được trả về AI.'}</div>}
+      </section>}
+    </div>
+  </div>;
+}
