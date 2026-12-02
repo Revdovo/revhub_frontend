@@ -31,13 +31,13 @@ export const CheckoutPage = () => {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [pickedVariantId, setPickedVariantId] = useState('');
   const [form, setForm] = useState({
     userName: '',
     userPhone: '',
     userCccd: '',
     province: '',
-    deliveryAddress: '',
-    deliveryMethod: 'STORE' as 'STORE' | 'HOME',
+    deliveryMethod: 'STORE' as const,
     paperworkPackage: 'FULL' as 'SELF' | 'FULL',
   });
 
@@ -45,7 +45,9 @@ export const CheckoutPage = () => {
   const depositAmount = checkoutConfig.data?.depositAmount ?? 0;
   const holdMinutes = checkoutConfig.data?.checkoutHoldMinutes ?? 30;
   const cartItem = cart.data?.find((item) => item.modelId === modelId);
-  const selectedVariant = model?.variants?.find((variant) => variant.id === cartItem?.variantId && variant.available > 0);
+  const availableVariants = (model?.variants ?? []).filter((variant) => variant.available > 0);
+  const effectiveVariantId = pickedVariantId || cartItem?.variantId || availableVariants[0]?.id || '';
+  const selectedVariant = availableVariants.find((variant) => variant.id === effectiveVariantId);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -81,8 +83,9 @@ export const CheckoutPage = () => {
     try {
       const result = await services.checkout.submit({
         ...form,
+        deliveryMethod: 'STORE',
         modelId,
-        variantId: cartItem?.variantId ?? '',
+        variantId: selectedVariant.id,
       });
       try {
         await services.cart.remove(modelId);
@@ -168,10 +171,9 @@ export const CheckoutPage = () => {
     form.province || 'TP. Hồ Chí Minh',
     form.paperworkPackage
   );
-  const deliveryFee = form.deliveryMethod === 'HOME' ? 300000 : 0;
 
   const renderField = (
-    key: 'userName' | 'userPhone' | 'userCccd' | 'province' | 'deliveryAddress',
+    key: 'userName' | 'userPhone' | 'userCccd' | 'province',
     label: string,
     required = true,
     type = 'text'
@@ -229,6 +231,20 @@ export const CheckoutPage = () => {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {selectedVariant ? formatVehicleColor(selectedVariant.color, language) : en ? 'No available color selected' : 'Chưa chọn màu còn xe'}
           </p>
+          {availableVariants.length > 1 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {availableVariants.map((variant) => (
+                <button
+                  key={variant.id}
+                  type="button"
+                  onClick={() => setPickedVariantId(variant.id)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${selectedVariant?.id === variant.id ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}
+                >
+                  {formatVehicleColor(variant.color, language)}
+                </button>
+              ))}
+            </div>
+          )}
           <p className="mt-2 font-semibold text-blue-700 dark:text-blue-400">
             {formatVnd(model.basePrice, language)}
           </p>
@@ -245,7 +261,6 @@ export const CheckoutPage = () => {
               [en ? 'License plate fee' : 'Lệ phí biển số', estimate.licensePlateFee],
               [en ? 'Insurance' : 'Bảo hiểm', estimate.insuranceFee],
               [en ? 'Paperwork service' : 'Dịch vụ giấy tờ', estimate.serviceFee],
-              [en ? 'Delivery' : 'Giao xe', deliveryFee],
             ].map(([label, value]) => (
               <p key={String(label)} className="flex justify-between">
                 <span>{label}</span>
@@ -257,18 +272,18 @@ export const CheckoutPage = () => {
             <p className="flex justify-between border-t border-slate-200 pt-2 font-bold text-slate-900 dark:border-slate-800 dark:text-slate-100">
               <span>{en ? 'Estimated total' : 'Tổng ước tính'}</span>
               <span className="text-blue-700 dark:text-blue-400">
-                {formatVnd(estimate.totalPrice + deliveryFee, language)}
+                {formatVnd(estimate.totalPrice, language)}
               </span>
             </p>
           </div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             {en
-              ? 'Estimate updates with province, paperwork and delivery choices.'
-              : 'Ước tính thay đổi theo tỉnh thành, giấy tờ và hình thức giao xe.'}
+              ? 'Estimate updates with registration province and paperwork package. All vehicles are handed over in person at the showroom.'
+              : 'Ước tính thay đổi theo tỉnh thành đăng ký và gói giấy tờ. Toàn bộ xe được bàn giao trực tiếp tại showroom.'}
           </p>
           <div className="mt-4 space-y-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
             <p className="flex justify-between"><span>{en ? 'Deposit due now' : 'Tiền cọc cần thanh toán'}</span><strong>{depositAmount > 0 ? formatVnd(depositAmount, language) : '—'}</strong></p>
-            <p className="flex justify-between"><span>{en ? 'Remaining at dealership' : 'Còn lại tại đại lý'}</span><strong>{formatVnd(Math.max(0, estimate.totalPrice + deliveryFee - depositAmount), language)}</strong></p>
+            <p className="flex justify-between"><span>{en ? 'Remaining at dealership' : 'Còn lại tại đại lý'}</span><strong>{formatVnd(Math.max(0, estimate.totalPrice - depositAmount), language)}</strong></p>
           </div>
         </div>
 
@@ -280,30 +295,11 @@ export const CheckoutPage = () => {
           {renderField('province', en ? 'Registration province' : 'Tỉnh/thành đăng ký')}
         </div>
 
-        {/* Delivery select */}
-        <label className="block text-sm font-medium text-slate-800 dark:text-slate-200">
-          {en ? 'Delivery' : 'Nhận xe'}
-          <select
-            value={form.deliveryMethod}
-            onChange={(event) =>
-              setForm({
-                ...form,
-                deliveryMethod: event.target.value as typeof form.deliveryMethod,
-              })
-            }
-            className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 outline-none transition focus:border-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-400"
-          >
-            <option value="STORE">
-              {en ? 'Pick up at showroom' : 'Nhận tại showroom'}
-            </option>
-            <option value="HOME">
-              {en ? 'Home delivery' : 'Giao tận nhà'}
-            </option>
-          </select>
-        </label>
-
-        {form.deliveryMethod === 'HOME' &&
-          renderField('deliveryAddress', en ? 'Delivery address' : 'Địa chỉ giao xe')}
+        {/* Handover notice (Showroom only, per scope) */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300">
+          <span className="font-semibold">{en ? 'Handover method:' : 'Hình thức nhận xe:'}</span>{' '}
+          {en ? 'In-person pickup at RevHub Showroom' : 'Nhận xe trực tiếp tại Showroom RevHub'}
+        </div>
 
         {/* Paperwork select */}
         <label className="block text-sm font-medium text-slate-800 dark:text-slate-200">

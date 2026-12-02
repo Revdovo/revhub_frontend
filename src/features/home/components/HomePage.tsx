@@ -47,8 +47,8 @@ export const HomePage = () => {
 
         <p className="mt-3 max-w-xl text-sm text-blue-100">
           {en
-            ? 'Compare models, explore details and place a demo reservation.'
-            : 'So sánh mẫu xe, xem thông tin rõ ràng và đặt chỗ trải nghiệm.'}
+            ? 'Compare models, check on-the-road costs, and reserve your exact VIN online.'
+            : 'So sánh mẫu xe, dự toán chi phí lăn bánh và đặt cọc giữ đúng số khung VIN trực tuyến.'}
         </p>
 
         {/* Search Form */}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FC } from 'react';
-import { Heart, Star } from 'lucide-react';
+import { Heart, Scale, Star } from 'lucide-react';
 
 import type { MotorbikeModel } from '../../../types';
 import { useAsyncResource } from '../../../hooks/useAsyncResource';
@@ -9,6 +9,8 @@ import { useCustomerServices } from '../../../services/customer/useCustomerServi
 interface MotorbikeCardProps {
   model: MotorbikeModel;
   onSelect: () => unknown;
+  compared?: boolean;
+  onToggleCompare?: () => void;
 }
 
 const CATEGORY_LABELS: Record<'en' | 'vi', Record<string, string>> = {
@@ -26,7 +28,7 @@ const CATEGORY_LABELS: Record<'en' | 'vi', Record<string, string>> = {
   },
 };
 
-export const MotorbikeCard: FC<MotorbikeCardProps> = ({ model, onSelect }) => {
+export const MotorbikeCard: FC<MotorbikeCardProps> = ({ model, onSelect, compared = false, onToggleCompare }) => {
   const services = useCustomerServices();
   const language = services.language;
   const en = language === 'en';
@@ -80,6 +82,19 @@ export const MotorbikeCard: FC<MotorbikeCardProps> = ({ model, onSelect }) => {
           {categoryLabel}
         </span>
       </button>
+
+      {onToggleCompare && (
+        <div className="flex justify-end px-3 pt-2">
+          <button
+            type="button"
+            onClick={onToggleCompare}
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${compared ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600 hover:border-blue-300 hover:text-blue-700'}`}
+          >
+            <Scale className="size-3" />
+            {compared ? (en ? 'Comparing' : 'Đang so sánh') : (en ? 'Compare' : 'So sánh')}
+          </button>
+        </div>
+      )}
 
       {/* Card Details */}
       <div className="p-3">

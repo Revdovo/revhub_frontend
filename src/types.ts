@@ -113,6 +113,13 @@ export interface OrderBooking {
     remainingBalance?: number;
     holdExpiresAt?: string;
   reviewSubmitted?: boolean;
+  refundRequest?: {
+    id: string;
+    status: 'PENDING' | 'PROCESSING' | 'REFUNDED' | 'REJECTED' | 'FAILED';
+    reason: string;
+    failureReason?: string | null;
+    createdAt: string;
+  };
 }
 
 export interface VehicleReview {
@@ -140,7 +147,8 @@ export interface CrmTask {
 export interface SystemConfig {
   avgGasPricePerLiter: number; // e.g. 23500 VND/L
   minDepositAmount: number; // e.g. 2000000 VND
-  reservationHoldHours: number; // e.g. 4 hours
+  reservationHoldHours: number; // e.g. 48 hours
+  checkoutHoldMinutes?: number; // e.g. 15-30 minutes
 }
 
 export type HoldStatus = 'ACTIVE' | 'EXPIRED' | 'RELEASED' | 'CONVERTED';

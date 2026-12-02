@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Search } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
@@ -6,6 +6,7 @@ import type { MotorbikeModel } from '../../../types';
 import { useCustomerServices } from '../../../services/customer/useCustomerServices';
 import { useAsyncResource } from '../../../hooks/useAsyncResource';
 import { MotorbikeCard } from './MotorbikeCard';
+import { CompareDrawer } from './CompareDrawer';
 
 export const CatalogPage = () => {
   const { language } = useApp();
@@ -13,6 +14,15 @@ export const CatalogPage = () => {
   const services = useCustomerServices();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const [compareModels, setCompareModels] = useState<MotorbikeModel[]>([]);
+
+  const toggleCompare = (model: MotorbikeModel) => {
+    setCompareModels((prev) => {
+      if (prev.some((item) => item.id === model.id)) return prev.filter((item) => item.id !== model.id);
+      if (prev.length >= 3) return [...prev.slice(1), model];
+      return [...prev, model];
+    });
+  };
 
   type CatalogFilters = NonNullable<Parameters<typeof services.catalog.list>[0]>;
 
@@ -49,7 +59,7 @@ export const CatalogPage = () => {
           </h1>
           <p className="mt-2 max-w-xl text-sm text-slate-600">
             {en
-              ? 'Browse demo inventory by model, category and listed price.'
+              ? 'Browse official showroom inventory by model, category, and listed price.'
               : 'Khám phá xe theo mẫu, phân khúc và giá niêm yết.'}
           </p>
         </div>
@@ -156,6 +166,8 @@ export const CatalogPage = () => {
                 key={model.id}
                 model={model}
                 onSelect={() => navigate(`/products/${model.id}`)}
+                compared={compareModels.some((item) => item.id === model.id)}
+                onToggleCompare={() => toggleCompare(model)}
               />
             ))}
           </div>
@@ -172,6 +184,12 @@ export const CatalogPage = () => {
             </button>
           </div>
         ))}
+      <CompareDrawer
+        models={compareModels}
+        language={language}
+        onRemove={(id) => setCompareModels((prev) => prev.filter((item) => item.id !== id))}
+        onClear={() => setCompareModels([])}
+      />
     </section>
   );
 };

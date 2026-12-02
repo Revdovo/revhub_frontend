@@ -357,7 +357,7 @@ export function ChatWidget() {
             </div>
           </header>
 
-          {customerAccount && history.length > 0 && <div className="flex items-center gap-2 border-b px-3 py-2 dark:border-slate-800"><label htmlFor="chat-history" className="shrink-0 text-xs text-slate-500">Lịch sử chat</label><select id="chat-history" value={session} onChange={(event) => { void loadConversation(event.target.value).catch(() => setHistoryError('Không tải được cuộc trò chuyện.')); }} disabled={busy || historyLoading} className="min-w-0 flex-1 rounded-lg border px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"><option value="">Cuộc trò chuyện mới</option>{history.map((item) => <option key={item.id} value={item.id}>{new Date(item.updatedAt).toLocaleString('vi-VN')} · {item.status}</option>)}</select></div>}
+          {customerAccount && history.length > 0 && <div className="flex items-center gap-2 border-b px-3 py-2 dark:border-slate-800"><label htmlFor="chat-history" className="shrink-0 text-xs text-slate-500">Lịch sử chat</label><select id="chat-history" value={session} onChange={(event) => { const nextId = event.target.value; if (!nextId) { setSession(''); setMessages([]); setChatStatus('AI_ACTIVE'); setHistoryError(''); return; } void loadConversation(nextId).catch(() => setHistoryError('Không tải được cuộc trò chuyện.')); }} disabled={busy || historyLoading} className="min-w-0 flex-1 rounded-lg border px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"><option value="">Cuộc trò chuyện mới</option>{history.map((item) => <option key={item.id} value={item.id}>{new Date(item.updatedAt).toLocaleString('vi-VN')} · {item.status}</option>)}</select></div>}
 
           {!customerAccount && (
             <div className="border-b border-slate-200 bg-blue-50 px-4 py-3 text-sm dark:border-slate-800 dark:bg-blue-950/30">
@@ -501,28 +501,6 @@ export function ChatWidget() {
                               </div>
                             </div>
                           ))}
-                          {rideRequestFor && (
-                            <form className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/30" onSubmit={async (event) => {
-                              event.preventDefault(); if (rideRequestBusy || rideRequestSent) return;
-                              const form = new FormData(event.currentTarget); setRideRequestBusy(true);
-                              try {
-                                if (!rideRequestKey.current) rideRequestKey.current = crypto.randomUUID();
-                                await api('/chatbot/test-ride-requests', { method: 'POST', headers: { 'Idempotency-Key': rideRequestKey.current }, body: JSON.stringify({ name: form.get('name'), phone: form.get('phone'), productModelId: rideRequestFor.id || undefined, preferredShowroom: form.get('showroom'), preferredTimeWindow: form.get('time'), consent: form.get('consent') === 'on' }) });
-                                setRideRequestSent(true);
-                              } catch { window.alert('Chưa gửi được yêu cầu. Vui lòng thử lại.'); } finally { setRideRequestBusy(false); }
-                            }}>
-                              <div className="mb-2 font-semibold">Yêu cầu nhân viên xác nhận lịch ngồi thử · {rideRequestFor.name}</div>
-                              {rideRequestSent ? <p>Đã ghi nhận yêu cầu. Nhân viên showroom sẽ liên hệ xác nhận; đây chưa phải lịch hẹn đã đặt.</p> : <>
-                                <input required name="name" maxLength={120} placeholder="Họ tên" className="mb-2 w-full rounded border p-2 text-slate-900" />
-                                <input required name="phone" maxLength={32} placeholder="Số điện thoại" className="mb-2 w-full rounded border p-2 text-slate-900" />
-                                <input name="showroom" maxLength={160} placeholder="Showroom mong muốn (không bắt buộc)" className="mb-2 w-full rounded border p-2 text-slate-900" />
-                                <input required name="time" maxLength={160} placeholder="Khung thời gian mong muốn" className="mb-2 w-full rounded border p-2 text-slate-900" />
-                                <label className="flex gap-2"><input required type="checkbox" name="consent" /> Tôi đồng ý để nhân viên liên hệ nhằm xác nhận yêu cầu.</label>
-                                <button disabled={rideRequestBusy} className="mt-2 rounded bg-emerald-700 px-3 py-2 font-semibold text-white disabled:opacity-50">{rideRequestBusy ? 'Đang gửi…' : 'Gửi yêu cầu'}</button>
-                                <button type="button" onClick={() => setRideRequestFor(null)} className="ml-2 px-3 py-2">Đóng</button>
-                              </>}
-                            </form>
-                          )}
                         </div>
                       )}
 
@@ -538,6 +516,29 @@ export function ChatWidget() {
                 </div>
               );
             })}
+
+            {rideRequestFor && (
+              <form className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/30" onSubmit={async (event) => {
+                event.preventDefault(); if (rideRequestBusy || rideRequestSent) return;
+                const form = new FormData(event.currentTarget); setRideRequestBusy(true);
+                try {
+                  if (!rideRequestKey.current) rideRequestKey.current = crypto.randomUUID();
+                  await api('/chatbot/test-ride-requests', { method: 'POST', headers: { 'Idempotency-Key': rideRequestKey.current }, body: JSON.stringify({ name: form.get('name'), phone: form.get('phone'), productModelId: rideRequestFor.id || undefined, preferredShowroom: form.get('showroom'), preferredTimeWindow: form.get('time'), consent: form.get('consent') === 'on' }) });
+                  setRideRequestSent(true);
+                } catch { window.alert('Chưa gửi được yêu cầu. Vui lòng thử lại.'); } finally { setRideRequestBusy(false); }
+              }}>
+                <div className="mb-2 font-semibold">Yêu cầu nhân viên xác nhận lịch ngồi thử · {rideRequestFor.name}</div>
+                {rideRequestSent ? <p>Đã ghi nhận yêu cầu. Nhân viên showroom sẽ liên hệ xác nhận; đây chưa phải lịch hẹn đã đặt.</p> : <>
+                  <input required name="name" maxLength={120} placeholder="Họ tên" className="mb-2 w-full rounded border p-2 text-slate-900" />
+                  <input required name="phone" maxLength={32} placeholder="Số điện thoại" className="mb-2 w-full rounded border p-2 text-slate-900" />
+                  <input name="showroom" maxLength={160} placeholder="Showroom mong muốn (không bắt buộc)" className="mb-2 w-full rounded border p-2 text-slate-900" />
+                  <input required name="time" maxLength={160} placeholder="Khung thời gian mong muốn" className="mb-2 w-full rounded border p-2 text-slate-900" />
+                  <label className="flex gap-2"><input required type="checkbox" name="consent" /> Tôi đồng ý để nhân viên liên hệ nhằm xác nhận yêu cầu.</label>
+                  <button disabled={rideRequestBusy} className="mt-2 rounded bg-emerald-700 px-3 py-2 font-semibold text-white disabled:opacity-50">{rideRequestBusy ? 'Đang gửi…' : 'Gửi yêu cầu'}</button>
+                  <button type="button" onClick={() => setRideRequestFor(null)} className="ml-2 px-3 py-2">Đóng</button>
+                </>}
+              </form>
+            )}
 
             {busy && (
               <div className="flex items-end gap-2">

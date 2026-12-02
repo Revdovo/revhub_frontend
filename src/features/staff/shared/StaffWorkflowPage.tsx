@@ -649,7 +649,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             />
           )}
 
-          {role === 'ADMIN' && !['COMPLETED', 'CANCELLED'].includes(item.status) && (
+          {(role === 'ADMIN' || role === 'SALE') && !['COMPLETED', 'CANCELLED'].includes(item.status) && (
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 disabled={item.status === 'PENDING' || item.status === 'DEPOSITED'}
@@ -944,6 +944,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                       {
                         key: 'name',
                         label: en ? 'Name' : 'Họ tên',
+                        type: 'text',
                         value: item.account.name,
                         required: true,
                       },
@@ -1066,7 +1067,9 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               </p>
               <p className="mt-1 text-sm text-slate-500">{item.reason}</p>
               <p className="mt-2 text-xs text-slate-500">
-                {formatVnd(item.requestedValue, language)} ·{' '}
+                {item.type === 'HOLD_EXTENSION'
+                  ? `+${item.requestedValue} ${en ? 'hours' : 'giờ'}`
+                  : formatVnd(item.requestedValue, language)} ·{' '}
                 {formatDateTime(item.expiresAt, language)}
               </p>
             </div>
@@ -1225,7 +1228,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           <Stat
             label={en ? 'Active holds' : 'Xe đang giữ'}
             value={String(
-              rows.filter((item): item is InventoryHold => 'expiresAt' in item).length
+              rows.filter((item): item is InventoryHold => 'expiresAt' in item && !('requestedValue' in item)).length
             )}
           />
           <Stat
@@ -1578,13 +1581,18 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           config={config}
           language={language}
           onSave={async (patch) => {
-            const updated = await services.settings.update(patch);
-            setConfig(updated);
-            setNotice(
-              en
-                ? 'Settings saved for future holds and orders.'
-                : 'Đã lưu cấu hình cho lượt giữ xe và đơn hàng tiếp theo.'
-            );
+            try {
+              setError('');
+              const updated = await services.settings.update(patch);
+              setConfig(updated);
+              setNotice(
+                en
+                  ? 'Settings saved for future holds and orders.'
+                  : 'Đã lưu cấu hình cho lượt giữ xe và đơn hàng tiếp theo.'
+              );
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : (en ? 'Could not save settings.' : 'Không thể lưu cấu hình.'));
+            }
           }}
         />
       )}
@@ -1617,7 +1625,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             {rows.map(renderRow)}
           </div>
         )
-      ) : (
+      ) : page.includes('settings') ? null : (
         <div className={`${PANEL_STYLE} px-5 py-14 text-center`}>
           <Package className="mx-auto size-8 text-slate-400" />
           <h2 className="mt-3 font-semibold">

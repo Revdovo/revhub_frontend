@@ -50,6 +50,7 @@ export const SellerInventoryPage = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [refreshTick, setRefreshTick] = useState(0);
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -74,7 +75,7 @@ export const SellerInventoryPage = () => {
       if (current === requestId.current) setLoading(false);
     });
     return () => { requestId.current += 1; };
-  }, [services, query, status, category, page, en]);
+  }, [services, query, status, category, page, en, refreshTick]);
 
   useEffect(() => { setPage(1); }, [query, status, category]);
 
@@ -116,7 +117,7 @@ export const SellerInventoryPage = () => {
           <h1 className="mt-1 text-3xl font-bold tracking-tight">{en ? 'Vehicle lookup & hold' : 'Tra cứu và giữ xe'}</h1>
           <p className="mt-2 text-sm text-slate-500">{en ? 'Find an available vehicle and prepare a deposit request for your customer.' : 'Tìm xe sẵn sàng, nhập thông tin khách và tạo phiên giữ xe.'}</p>
         </div>
-        <button onClick={() => { setQuery(searchText.trim()); setError(''); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+        <button onClick={() => { setQuery(searchText.trim()); setError(''); setRefreshTick((t) => t + 1); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />{en ? 'Refresh' : 'Tải lại'}
         </button>
       </header>
@@ -186,10 +187,10 @@ export const SellerInventoryPage = () => {
           {!selected ? <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-800/60">{en ? 'Choose an available vehicle from the list to enter customer details.' : 'Chọn một xe có sẵn trong danh sách để nhập thông tin khách.'}</div> : <>
             <label className="block text-sm font-medium">{en ? 'Customer name' : 'Tên khách hàng'}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder={en ? 'Customer full name' : 'Họ và tên khách'} /></label>
             <label className="mt-3 block text-sm font-medium">{en ? 'Phone number' : 'Số điện thoại'}<input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} inputMode="tel" autoComplete="tel" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder="09xx xxx xxx" /></label>
-            <fieldset className="mt-4"><legend className="text-sm font-medium">{en ? 'Hold duration' : 'Thời gian giữ xe'}</legend><div className="mt-2 grid grid-cols-3 gap-2">{([24, 48, 72] as const).map((hours) => <button type="button" key={hours} onClick={() => setDurationHours(hours)} className={`min-h-10 rounded-lg border text-xs font-semibold ${durationHours === hours ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200' : 'border-slate-200 dark:border-slate-700'}`}>{hours} {en ? 'hours' : 'giờ'}</button>)}</div><p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500"><Clock3 className="mt-0.5 size-3.5 shrink-0" />{en ? 'Deposit payment is not connected yet. The vehicle hold is still enforced and expires automatically.' : 'Chưa kết nối thanh toán cọc. Phiên giữ xe vẫn được áp dụng và tự hết hạn theo thời gian đã chọn.'}</p></fieldset>
-            <label className="mt-4 block text-sm font-medium">{en ? 'Note (optional)' : 'Ghi chú (không bắt buộc)'}<textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder={en ? 'For example: customer will pay this afternoon' : 'Ví dụ: khách hẹn thanh toán chiều nay'} /></label>
+            <fieldset className="mt-4"><legend className="text-sm font-medium">{en ? 'Hold duration' : 'Thời gian giữ xe'}</legend><div className="mt-2 grid grid-cols-3 gap-2">{([24, 48, 72] as const).map((hours) => <button type="button" key={hours} onClick={() => setDurationHours(hours)} className={`min-h-10 rounded-lg border text-xs font-semibold ${durationHours === hours ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200' : 'border-slate-200 dark:border-slate-700'}`}>{hours} {en ? 'hours' : 'giờ'}</button>)}</div><p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500"><Clock3 className="mt-0.5 size-3.5 shrink-0" />{en ? 'The VIN is locked exclusively for this walk-in customer and released automatically if it expires before conversion.' : 'Số khung VIN được khóa độc quyền cho khách tại showroom và tự động nhả về kho nếu hết hạn.'}</p></fieldset>
+            <label className="mt-4 block text-sm font-medium">{en ? 'Note (optional)' : 'Ghi chú (không bắt buộc)'}<textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder={en ? 'For example: customer will pay at counter' : 'Ví dụ: khách hẹn thanh toán cọc tại quầy'} /></label>
             <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800"><span className="text-slate-600 dark:text-slate-300">{en ? 'Expected deposit' : 'Tiền cọc dự kiến'}</span><strong>{new Intl.NumberFormat(en ? 'en-US' : 'vi-VN').format(DEPOSIT_AMOUNT)} ₫</strong></div>
-            <button disabled={saving || !customerName.trim() || customerPhone.replace(/\D/g, '').length < 9} onClick={() => void createHold()} className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-45">{saving && <LoaderCircle className="size-4 animate-spin" />}{saving ? (en ? 'Holding vehicle…' : 'Đang giữ xe…') : (en ? 'Hold vehicle & create payment code' : 'Giữ xe & tạo mã thanh toán')}</button>
+            <button disabled={saving || !customerName.trim() || customerPhone.replace(/\D/g, '').length < 9} onClick={() => void createHold()} className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-45">{saving && <LoaderCircle className="size-4 animate-spin" />}{saving ? (en ? 'Holding vehicle…' : 'Đang giữ xe…') : (en ? 'Lock VIN & create hold' : 'Khóa VIN & tạo phiên giữ xe')}</button>
             <button onClick={() => { setSelectedId(''); setCustomerName(''); setCustomerPhone(''); setNote(''); }} className="mt-2 min-h-10 w-full text-xs font-medium text-slate-500 hover:text-slate-800">{en ? 'Cancel selection' : 'Hủy chọn xe'}</button>
           </>}
         </aside>

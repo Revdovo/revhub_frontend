@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router';
 import { AppProvider, useApp } from './context/AppContext';
 import { CustomerShell } from './components/CustomerShell';
+import { CustomerRouteGuard } from './components/CustomerRouteGuard';
 import { CustomerServicesProvider } from './services/customer/CustomerServicesProvider';
 const CatalogPage = lazy(() => import('./features/catalog').then((m) => ({ default: m.CatalogPage })));
 const HomePage = lazy(() => import('./features/home').then((m) => ({ default: m.HomePage })));
@@ -66,12 +67,14 @@ function AppRoutes() {
       <Route path="/" element={<HomePage />} />
       <Route path="/catalog" element={<CatalogPage />} />
       <Route path="/products/:modelId" element={<MotorbikeDetailPage />} />
-      <Route path="/cart" element={<CartPage />} />
-      <Route path="/checkout/:modelId" element={<CheckoutPage />} />
-      <Route path="/payment-demo/:orderId" element={<LocalPaymentDemoPage />} />
+      <Route element={<CustomerRouteGuard />}>
+        <Route path="/cart" element={<CartPage />} />
+        <Route path="/checkout/:modelId" element={<CheckoutPage />} />
+        <Route path="/payment-demo/:orderId" element={<LocalPaymentDemoPage />} />
+        <Route path="/orders" element={<OrdersPage />} />
+        <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+      </Route>
       <Route path="/account" element={<AccountPage />} />
-      <Route path="/orders" element={<OrdersPage />} />
-      <Route path="/orders/:orderId" element={<OrderDetailPage />} />
       <Route path="/not-found" element={<NotFoundPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Route>

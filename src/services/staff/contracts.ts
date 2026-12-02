@@ -56,6 +56,7 @@ export interface StaffServices {
     byId(holdId: string): Promise<StaffDemoData['holds'][number] | null>;
     create(input: HoldInput): Promise<StaffDemoData['holds'][number]>;
     extend(holdId: string, additionalHours?: number): Promise<StaffDemoData['holds'][number]>;
+    convertToOrder(holdId: string, input?: { province?: string; paperworkPackage?: 'SELF' | 'FULL'; identityNumber?: string }): Promise<OrderBooking>;
     release(holdId: string): Promise<void>;
   };
   crm: {

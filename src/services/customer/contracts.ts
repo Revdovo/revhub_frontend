@@ -5,7 +5,7 @@ export interface CatalogFilters { query?: string; category?: CategoryType; brand
 export type ServiceFailure =
   | { code: 'VALIDATION'; message: string; fieldErrors: Record<string, string> }
   | { code: 'NOT_FOUND' | 'UNAVAILABLE' | 'TEMPORARY'; message: string; retryable: boolean };
-export interface CheckoutRequest { modelId: string; variantId: string; userName: string; userPhone: string; userCccd: string; province: string; deliveryAddress?: string; deliveryMethod: 'STORE' | 'HOME'; paperworkPackage: 'SELF' | 'FULL' }
+export interface CheckoutRequest { modelId: string; variantId: string; userName: string; userPhone: string; userCccd: string; province: string; deliveryAddress?: string; deliveryMethod: 'STORE'; paperworkPackage: 'SELF' | 'FULL' }
 
 export interface MockCustomerStore {
   readCatalog(): MotorbikeModel[]; readInventory(): IndividualVehicle[]; readFavorites(): string[]; writeFavorite(id: string, saved: boolean): void;
@@ -20,7 +20,7 @@ export interface CustomerServices {
   cart: { list(): Promise<CartItem[]>; upsert(item: CartItem): Promise<void>; remove(id: string): Promise<void> };
   checkout: { submit(request: CheckoutRequest): Promise<{ order: OrderBooking; paymentUrl?: string; paymentMode?: 'stripe' | 'local' }> };
   payments: { completeLocalDemo(orderId: string, result: 'success' | 'cancel'): Promise<void> };
-  orders: { list(): Promise<OrderBooking[]>; byId(id: string): Promise<OrderBooking | null>; cancelPendingPayment(id: string): Promise<void>; scheduleAppointment(id: string, startsAt: string): Promise<OrderBooking> };
+  orders: { list(): Promise<OrderBooking[]>; byId(id: string): Promise<OrderBooking | null>; cancelPendingPayment(id: string): Promise<void>; resumePayment(id: string): Promise<{ paymentUrl?: string; paymentMode?: 'stripe' | 'local' }>; scheduleAppointment(id: string, startsAt: string): Promise<OrderBooking> };
   reviews: { byModel(modelId: string): Promise<VehicleReview[]>; submit(review: Omit<VehicleReview, 'id' | 'date'>, orderId?: string): Promise<void> };
   account: { current(): Promise<UserAccount | null>; switchDemoAccount(id: string): Promise<void>; signOut(): Promise<void> };
 }

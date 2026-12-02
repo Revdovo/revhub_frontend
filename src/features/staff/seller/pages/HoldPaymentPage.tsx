@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Check, CircleAlert, Clock3, LoaderCircle, QrCode } from 'lucide-react';
+import { Check, CircleAlert, Clock3, LoaderCircle } from 'lucide-react';
 import { useApp } from '../../../../context/AppContext';
 import { useStaffServices } from '../../../../services/staff/useStaffServices';
 import type { InventoryHold } from '../../../../types';
@@ -26,7 +26,7 @@ const formatCountdown = (milliseconds: number) => {
 
 export const HoldPaymentPage = () => {
   const { holdId = '' } = useParams();
-  const { language, currentUser } = useApp();
+  const { language, currentUser, role } = useApp();
   const en = language === 'en';
   const services = useStaffServices();
   const navigate = useNavigate();
@@ -36,6 +36,8 @@ export const HoldPaymentPage = () => {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [province, setProvince] = useState('TP. Hồ Chí Minh');
+  const [paperworkPackage, setPaperworkPackage] = useState<'SELF' | 'FULL'>('FULL');
   const expiryRefreshStarted = useRef(false);
 
   const load = useCallback(async () => {
@@ -102,20 +104,37 @@ export const HoldPaymentPage = () => {
     }
   };
 
+  const convertToOrder = async () => {
+    if (!hold || !isActive || working) return;
+    setWorking(true);
+    setError('');
+    try {
+      const created = await services.holds.convertToOrder(hold.id, { province, paperworkPackage });
+      const target = role === 'ADMIN' ? `/staff/admin/orders/${created.id}` : `/staff/seller/orders/${created.id}`;
+      navigate(target, { replace: true });
+    } catch (cause) {
+      setError(getErrorMessage(cause, en));
+      await load();
+    } finally {
+      setWorking(false);
+    }
+  };
+
   const sharePaymentInfo = async () => {
     if (!hold) return;
+    const formattedDeposit = new Intl.NumberFormat(en ? 'en-US' : 'vi-VN').format(hold.depositAmount ?? DEPOSIT_AMOUNT);
     const text = en
-      ? `RevHub deposit request: ${hold.vehicleModel || 'motorcycle'} (${hold.vinNumber || 'VIN pending'}). Expected deposit: 2,000,000 VND. The payment gateway and QR/code are not connected yet; please do not transfer until the seller provides confirmed payment details. Hold expires: ${new Date(hold.expiresAt).toLocaleString('en-US')}.`
-      : `Thông tin giữ xe RevHub: ${hold.vehicleModel || 'xe máy'} (${hold.vinNumber || 'chưa có VIN'}). Tiền cọc dự kiến: 2.000.000 ₫. Cổng thanh toán và mã QR/mã thanh toán chưa được kết nối; vui lòng chưa chuyển tiền khi chưa nhận thông tin thanh toán đã xác nhận từ cửa hàng. Hạn giữ xe: ${new Date(hold.expiresAt).toLocaleString('vi-VN')}.`;
+      ? `RevHub Showroom Hold: ${hold.vehicleModel || 'motorcycle'} (VIN: ${hold.vinNumber || 'pending'}). Expected deposit at showroom counter: ${formattedDeposit} VND. Hold expires: ${new Date(hold.expiresAt).toLocaleString('en-US')}.`
+      : `Phiếu giữ xe tại Showroom RevHub: ${hold.vehicleModel || 'xe máy'} (VIN: ${hold.vinNumber || 'chưa có'}). Tiền cọc tại quầy: ${formattedDeposit} ₫. Hạn giữ xe: ${new Date(hold.expiresAt).toLocaleString('vi-VN')}.`;
     try {
-      if (navigator.share) await navigator.share({ title: en ? 'Deposit information' : 'Thông tin đặt cọc', text });
+      if (navigator.share) await navigator.share({ title: en ? 'Showroom hold receipt' : 'Phiếu giữ xe showroom', text });
       else {
         await navigator.clipboard.writeText(text);
-        setMessage(en ? 'Payment information copied. It clearly states that no payment code is available yet.' : 'Đã sao chép thông tin cọc; nội dung ghi rõ hiện chưa có mã thanh toán.');
+        setMessage(en ? 'Hold receipt details copied to clipboard.' : 'Đã sao chép thông tin phiếu giữ xe.');
       }
     } catch (cause) {
       if (cause instanceof Error && cause.name === 'AbortError') return;
-      setError(en ? 'Could not open sharing. Copy the deposit details manually.' : 'Không mở được chức năng chia sẻ. Vui lòng gửi thông tin cọc thủ công.');
+      setError(en ? 'Could not open sharing. Copy the hold details manually.' : 'Không mở được chức năng chia sẻ. Vui lòng sao chép thủ công.');
     }
   };
 
@@ -165,17 +184,39 @@ export const HoldPaymentPage = () => {
         </section>
 
         <aside className={`${PANEL} p-4 sm:p-5`}>
-          <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{en ? 'Deposit payment' : 'Thanh toán cọc'}</p>
-          <div className="mx-auto mt-4 grid aspect-square max-w-40 place-items-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-950"><div><QrCode className="mx-auto size-8 opacity-60" /><p className="mt-2 px-2 text-[11px]">{en ? 'QR placeholder' : 'Chưa có mã QR'}</p></div></div>
-          <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-slate-800"><span className="text-slate-500">{en ? 'Expected deposit' : 'Tiền cọc dự kiến'}</span><strong className="text-sm">{new Intl.NumberFormat(en ? 'en-US' : 'vi-VN').format(depositAmount)} ₫</strong></div>
-          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-slate-800"><span className="text-slate-500">{en ? 'Payment code' : 'Mã thanh toán'}</span><strong className="text-right text-slate-400">{depositReceived ? (en ? 'Invalidated after payment' : 'Đã vô hiệu sau khi nhận cọc') : hold.status === 'ACTIVE' ? (en ? 'Not connected yet' : 'Chưa kết nối') : (en ? 'Invalidated' : 'Đã vô hiệu')}</strong></div>
-          <button disabled={!isActive} onClick={() => void sharePaymentInfo()} className="mt-3 min-h-11 w-full rounded-xl bg-blue-700 px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45">{en ? 'Send payment details' : 'Gửi mã cho khách'}</button>
-          <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-500">{en ? 'The share text warns that the payment code is not connected yet.' : 'Nội dung chia sẻ sẽ ghi rõ hiện chưa có mã thanh toán để khách không chuyển nhầm.'}</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{en ? 'Showroom counter deposit & order' : 'Ghi nhận cọc tại quầy & tạo đơn'}</p>
+          <div className="mt-3 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-xs dark:bg-slate-800"><span className="text-slate-500">{en ? 'Counter deposit' : 'Tiền cọc tại quầy'}</span><strong className="text-sm">{new Intl.NumberFormat(en ? 'en-US' : 'vi-VN').format(depositAmount)} ₫</strong></div>
+
+          {isActive && (
+            <div className="mt-3 space-y-2.5 rounded-xl border border-blue-200 bg-blue-50/60 p-3 dark:border-blue-900 dark:bg-blue-950/20">
+              <p className="text-xs font-semibold text-blue-900 dark:text-blue-200">{en ? 'Confirm counter deposit & create order' : 'Xác nhận đã thu cọc & chuyển thành đơn'}</p>
+              <label className="block text-xs text-slate-600 dark:text-slate-300">
+                {en ? 'Registration province' : 'Tỉnh/thành đăng ký'}
+                <input value={province} onChange={(e) => setProvince(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900" />
+              </label>
+              <label className="block text-xs text-slate-600 dark:text-slate-300">
+                {en ? 'Paperwork package' : 'Gói giấy tờ'}
+                <select value={paperworkPackage} onChange={(e) => setPaperworkPackage(e.target.value as 'SELF' | 'FULL')} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                  <option value="FULL">{en ? 'Full service' : 'Trọn gói giấy tờ'}</option>
+                  <option value="SELF">{en ? 'Self-managed' : 'Tự làm giấy tờ'}</option>
+                </select>
+              </label>
+              <button disabled={working} onClick={() => void convertToOrder()} className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-45">
+                {working && <LoaderCircle className="size-3.5 animate-spin" />}
+                {en ? 'Confirm deposit & create order' : 'Xác nhận cọc & tạo đơn hàng'}
+              </button>
+            </div>
+          )}
+
+          <button disabled={!isActive} onClick={() => void sharePaymentInfo()} className="mt-3 min-h-10 w-full rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:text-slate-200">{en ? 'Copy hold receipt' : 'Sao chép phiếu giữ xe'}</button>
           <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <button disabled={!isActive || working} onClick={() => void extend()} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-blue-300 text-xs font-semibold text-blue-800 disabled:opacity-40 dark:border-blue-900 dark:text-blue-200">{working ? <LoaderCircle className="size-3.5 animate-spin" /> : <Clock3 className="size-3.5" />}{en ? 'Extend +24h' : 'Gia hạn +24h'}</button>
+            {role === 'ADMIN' ? (
+              <button disabled={!isActive || working} onClick={() => void extend()} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-blue-300 text-xs font-semibold text-blue-800 disabled:opacity-40 dark:border-blue-900 dark:text-blue-200">{working ? <LoaderCircle className="size-3.5 animate-spin" /> : <Clock3 className="size-3.5" />}{en ? 'Extend +24h' : 'Gia hạn +24h'}</button>
+            ) : (
+              <Link to="/staff/seller/today" className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-blue-300 px-2 text-center text-xs font-semibold text-blue-800 dark:border-blue-900 dark:text-blue-200">{en ? 'Request extension' : 'Xin duyệt gia hạn'}</Link>
+            )}
             <button disabled={!isActive || working} onClick={() => void release()} className="min-h-10 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 disabled:opacity-40 dark:border-rose-900 dark:text-rose-300">{en ? 'Release vehicle' : 'Nhả xe'}</button>
           </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-slate-500">{en ? 'If money arrives after expiry, accept it only when this vehicle is still available; if another hold exists, refund is required.' : 'Nếu tiền đến sau hạn, chỉ nhận khi xe vẫn còn Có sẵn; nếu đã có người khác giữ xe thì cần hoàn tiền.'}</p>
           {loading && hold && <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500"><LoaderCircle className="size-3.5 animate-spin" />{en ? 'Refreshing hold status…' : 'Đang cập nhật trạng thái phiên giữ…'}</p>}
         </aside>
       </div>

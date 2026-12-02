@@ -37,6 +37,7 @@ export const OrderDetailPage = () => {
   const [appointmentError, setAppointmentError] = useState('');
   const [appointmentPending, setAppointmentPending] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState('');
+  const [paymentActionBusy, setPaymentActionBusy] = useState(false);
   const [refundReason, setRefundReason] = useState('');
   const [refundMessage, setRefundMessage] = useState('');
   const [refundBusy, setRefundBusy] = useState(false);
@@ -66,7 +67,7 @@ export const OrderDetailPage = () => {
   }, [location.search, orderId, service, en, navigate, location.pathname]);
 
   const modelResource = useAsyncResource<MotorbikeModel | null>(
-    () => service.catalog.byId(order?.vehicleModelId ?? ''),
+    () => (order?.vehicleModelId ? service.catalog.byId(order.vehicleModelId) : Promise.resolve(null)),
     [service, order?.vehicleModelId]
   );
 
@@ -194,7 +195,7 @@ export const OrderDetailPage = () => {
 
       {order.status === 'DEPOSITED' && !order.appointmentDate && <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4">
         <h2 className="font-bold">{en ? 'Choose appointment date and time' : 'Chọn ngày và khung giờ gặp'}</h2>
-        <p className="mt-1 text-sm text-slate-500">{en ? 'Choose a slot within the 48-hour vehicle hold.' : 'Chọn lịch trong thời hạn giữ xe 48 giờ.'}</p>
+        <p className="mt-1 text-sm text-slate-500">{en ? 'Choose a showroom appointment slot within your active vehicle hold.' : 'Chọn lịch hẹn tại showroom trong thời hạn giữ xe hiện tại.'}</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-sm">{en ? 'Date' : 'Ngày'}<input type="date" min={localDateInputValue(new Date())} max={order.holdExpiresAt ? localDateInputValue(order.holdExpiresAt) : undefined} value={appointmentDay} onChange={(event) => setAppointmentDay(event.target.value)} className="mt-1 block h-11 w-full rounded-lg border px-3" /></label>
           <label className="text-sm">{en ? 'Time slot' : 'Khung giờ'}<select value={appointmentSlot} onChange={(event) => setAppointmentSlot(event.target.value)} className="mt-1 block h-11 w-full rounded-lg border px-3">{['09:00','10:30','13:30','15:00','16:30'].map((slot) => <option key={slot} value={slot}>{slot}</option>)}</select></label>
@@ -202,10 +203,85 @@ export const OrderDetailPage = () => {
         {appointmentError && <p role="alert" className="mt-2 text-sm text-rose-700">{appointmentError}</p>}
         <button type="button" onClick={() => void scheduleAppointment()} disabled={appointmentPending} className="mt-3 h-11 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">{appointmentPending ? (en ? 'Saving…' : 'Đang lưu…') : (en ? 'Confirm appointment' : 'Xác nhận lịch hẹn')}</button>
       </section>}
-      {order.status === 'PENDING' && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en ? 'Your VIN is temporarily held for 30 minutes while deposit checkout is pending.' : 'VIN của xe được giữ tạm 30 phút trong khi chờ thanh toán cọc.'}</p>}
+      {order.status === 'PENDING' && (
+        <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <p>{en ? 'Your VIN is temporarily held while deposit checkout is pending.' : 'Số khung VIN đang được giữ tạm trong khi chờ thanh toán tiền cọc.'}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={paymentActionBusy}
+              onClick={async () => {
+                setPaymentActionBusy(true);
+                setPaymentNotice('');
+                try {
+                  const res = await service.orders.resumePayment(order.id);
+                  if (res.paymentUrl) window.location.assign(res.paymentUrl);
+                  else setPaymentNotice(en ? 'Payment session is not available. Refresh and try again.' : 'Chưa tạo được phiên thanh toán. Vui lòng tải lại và thử lại.');
+                } catch {
+                  setPaymentNotice(en ? 'Could not resume deposit payment. Your hold may have expired.' : 'Không thể tiếp tục thanh toán cọc. Phiên giữ xe có thể đã hết hạn.');
+                  resource.retry();
+                } finally {
+                  setPaymentActionBusy(false);
+                }
+              }}
+              className="h-10 rounded-lg bg-blue-700 px-4 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+            >
+              {en ? 'Continue deposit payment' : 'Tiếp tục thanh toán cọc'}
+            </button>
+            <button
+              type="button"
+              disabled={paymentActionBusy}
+              onClick={async () => {
+                setPaymentActionBusy(true);
+                setPaymentNotice('');
+                try {
+                  await service.orders.cancelPendingPayment(order.id);
+                  setPaymentNotice(en ? 'The pending reservation was cancelled and the VIN has been released.' : 'Đã hủy đơn chờ thanh toán và nhả xe về kho.');
+                  resource.retry();
+                } catch {
+                  setPaymentNotice(en ? 'Could not cancel right now. Refresh order status.' : 'Chưa thể hủy lúc này. Vui lòng tải lại trạng thái đơn.');
+                } finally {
+                  setPaymentActionBusy(false);
+                }
+              }}
+              className="h-10 rounded-lg border border-amber-800 px-4 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50"
+            >
+              {en ? 'Cancel reservation' : 'Hủy giữ xe'}
+            </button>
+          </div>
+        </section>
+      )}
       {order.status === 'DEPOSITED' && <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{en ? 'Deposit confirmed. Complete your appointment and pay the remaining balance at the dealership.' : 'Đã xác nhận tiền cọc. Hẹn gặp đại lý và thanh toán số tiền còn lại trực tiếp tại đại lý.'}</p>}
 
-      {order.status === 'DEPOSITED' && <section className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-bold">{en ? 'Request a full deposit refund' : 'Yêu cầu hoàn toàn bộ tiền cọc'}</h2><p className="mt-1 text-sm text-slate-600">{en ? 'An Admin reviews this request. The order is cancelled only after Stripe confirms the refund.' : 'Quản trị viên sẽ xem xét. Đơn chỉ bị hủy khi Stripe xác nhận hoàn tiền.'}</p><form className="mt-3 space-y-2" onSubmit={async (event) => { event.preventDefault(); setRefundBusy(true); setRefundMessage(''); try { await api(`/customer/orders/${order.id}/refund-requests`, { method: 'POST', body: JSON.stringify({ reason: refundReason }) }); setRefundMessage(en ? 'Refund request submitted for Admin review.' : 'Đã gửi yêu cầu hoàn cọc để quản trị viên xem xét.'); setRefundReason(''); } catch (cause) { setRefundMessage(cause instanceof Error ? cause.message : (en ? 'Could not submit the request.' : 'Chưa thể gửi yêu cầu.')); } finally { setRefundBusy(false); } }}><label className="block text-sm">{en ? 'Reason' : 'Lý do'}<textarea required minLength={8} maxLength={1000} value={refundReason} onChange={(event) => setRefundReason(event.target.value)} className="mt-1 w-full rounded-xl border p-3"/></label><button disabled={refundBusy} className="rounded-lg border border-amber-800 px-4 py-2 text-sm font-semibold text-amber-950 disabled:opacity-50">{refundBusy ? (en ? 'Submitting…' : 'Đang gửi…') : (en ? 'Submit refund request' : 'Gửi yêu cầu hoàn cọc')}</button></form>{refundMessage && <p role="status" className="mt-2 text-sm">{refundMessage}</p>}</section>}
+      {order.status === 'DEPOSITED' && (
+        <section className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <h2 className="font-bold">{en ? 'Deposit refund request' : 'Yêu cầu hoàn tiền cọc'}</h2>
+          {order.refundRequest && ['PENDING', 'PROCESSING'].includes(order.refundRequest.status) ? (
+            <div className="mt-2 space-y-1 text-sm text-amber-950">
+              <p className="font-semibold">
+                {en ? `Current status: ${order.refundRequest.status}` : `Trạng thái hiện tại: ${order.refundRequest.status === 'PENDING' ? 'Đang chờ quản trị viên duyệt' : 'Đang xử lý hoàn tiền Stripe'}`}
+              </p>
+              <p className="text-xs text-slate-600">{order.refundRequest.reason}</p>
+            </div>
+          ) : (
+            <>
+              {order.refundRequest && (
+                <p className="mt-1 text-xs text-amber-900">
+                  {en
+                    ? `Previous request (${order.refundRequest.status}): ${order.refundRequest.failureReason || order.refundRequest.reason}`
+                    : `Yêu cầu trước (${order.refundRequest.status}): ${order.refundRequest.failureReason || order.refundRequest.reason}`}
+                </p>
+              )}
+              <p className="mt-1 text-sm text-slate-600">{en ? 'An Admin reviews this request. The order is cancelled only after Stripe confirms the refund.' : 'Quản trị viên sẽ xem xét. Đơn chỉ bị hủy khi Stripe xác nhận hoàn tiền.'}</p>
+              <form className="mt-3 space-y-2" onSubmit={async (event) => { event.preventDefault(); setRefundBusy(true); setRefundMessage(''); try { await api(`/customer/orders/${order.id}/refund-requests`, { method: 'POST', body: JSON.stringify({ reason: refundReason }) }); setRefundMessage(en ? 'Refund request submitted for Admin review.' : 'Đã gửi yêu cầu hoàn cọc để quản trị viên xem xét.'); setRefundReason(''); resource.retry(); } catch (cause) { setRefundMessage(cause instanceof Error ? cause.message : (en ? 'Could not submit the request.' : 'Chưa thể gửi yêu cầu.')); } finally { setRefundBusy(false); } }}>
+                <label className="block text-sm">{en ? 'Reason' : 'Lý do'}<textarea required minLength={8} maxLength={1000} value={refundReason} onChange={(event) => setRefundReason(event.target.value)} className="mt-1 w-full rounded-xl border p-3"/></label>
+                <button disabled={refundBusy} className="rounded-lg border border-amber-800 px-4 py-2 text-sm font-semibold text-amber-950 disabled:opacity-50">{refundBusy ? (en ? 'Submitting…' : 'Đang gửi…') : (en ? 'Submit refund request' : 'Gửi yêu cầu hoàn cọc')}</button>
+              </form>
+            </>
+          )}
+          {refundMessage && <p role="status" className="mt-2 text-sm">{refundMessage}</p>}
+        </section>
+      )}
 
       {order.status === 'COMPLETED' && !order.reviewSubmitted && (
         <section className="mt-6">
@@ -216,12 +292,13 @@ export const OrderDetailPage = () => {
             modelName={vehicleName}
             userName={currentUser?.name ?? order.userName}
             language={language}
-            onSubmit={(review) =>
-              service.reviews.submit(
+            onSubmit={async (review) => {
+              await service.reviews.submit(
                 { ...review, modelId: order.vehicleModelId },
                 order.id
-              )
-            }
+              );
+              resource.retry();
+            }}
           />
         </section>
       )}
@@ -229,8 +306,8 @@ export const OrderDetailPage = () => {
       {order.reviewSubmitted && (
         <p className="mt-5 text-sm text-emerald-700">
           {en
-            ? 'Review received in this demo session.'
-            : 'Đã ghi nhận đánh giá trong phiên demo.'}
+            ? 'Thank you! Your review has been submitted.'
+            : 'Cảm ơn bạn! Đánh giá của bạn đã được ghi nhận.'}
         </p>
       )}
 

@@ -18,7 +18,6 @@ import { useAsyncResource } from '../../../hooks/useAsyncResource';
 import { formatVnd, formatVehicleColor } from '../../../utils/formatters';
 import { calculateOnTheRoadPrice } from '../../../utils/calc';
 import { MotorbikeCard } from './MotorbikeCard';
-import { ReviewForm } from '../../orders/components/ReviewForm';
 import type { MotorbikeModel, VehicleReview } from '../../../types';
 
 const CATEGORY_NAMES = {
@@ -39,6 +38,13 @@ export const MotorbikeDetailPage = () => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+    setSelectedVariantId('');
+    setAdded(false);
+    setError('');
+  }, [modelId]);
 
   // Resources
   const resource = useAsyncResource<MotorbikeModel | null>(
@@ -462,32 +468,29 @@ export const MotorbikeDetailPage = () => {
         )}
 
         <div className="mt-6">
-          {currentUser ? (
-            <ReviewForm
-              modelName={name}
-              userName={currentUser.name}
-              language={language}
-              onSubmit={async (review) => {
-                await services.reviews.submit({ ...review, modelId: model.id });
-                reviewResource.retry();
-              }}
-            />
-          ) : (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-sm text-slate-600">
-                {en
-                  ? 'Sign in to share your experience with this motorcycle.'
-                  : 'Đăng nhập để chia sẻ trải nghiệm của bạn về mẫu xe này.'}
-              </p>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm text-slate-600">
+              {en
+                ? 'Reviews are verified for completed showroom handovers. After receiving your motorcycle, submit your review directly from your order details.'
+                : 'Đánh giá chỉ mở cho khách hàng đã hoàn tất nhận xe tại showroom. Sau khi nhận xe, bạn có thể gửi đánh giá trực tiếp trong chi tiết đơn hàng.'}
+            </p>
+            {currentUser ? (
+              <Link
+                to="/orders"
+                className="mt-3 inline-flex min-h-10 items-center rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800"
+              >
+                {en ? 'Go to my orders' : 'Xem đơn hàng của tôi'}
+              </Link>
+            ) : (
               <button
                 type="button"
                 onClick={() => setActiveModal('login')}
                 className="mt-3 min-h-10 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800"
               >
-                {en ? 'Sign in to review' : 'Đăng nhập để đánh giá'}
+                {en ? 'Sign in' : 'Đăng nhập'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </section>
 
