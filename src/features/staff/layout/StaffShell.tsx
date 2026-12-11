@@ -82,7 +82,7 @@ export const StaffWelcomePage = () => {
   return (
     <main className="grid min-h-dvh place-items-center bg-slate-50 px-4 dark:bg-slate-950">
       <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-blue-700 text-xl font-black text-white">
+        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-brand-800 text-xl font-black text-white">
           R
         </span>
 
@@ -99,14 +99,14 @@ export const StaffWelcomePage = () => {
         <button
           type="button"
           onClick={() => setActiveModal('login')}
-          className="mt-6 h-11 w-full rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800"
+          className="mt-6 h-11 w-full rounded-xl bg-brand-700 px-4 text-sm font-semibold text-white transition hover:bg-brand-800"
         >
           {TRANSLATIONS[language].staffChooseDemoRole}
         </button>
 
         <Link
           to="/"
-          className="mt-4 inline-block text-sm font-semibold text-blue-700"
+          className="mt-4 inline-block text-sm font-semibold text-brand-700 dark:text-brand-300"
         >
           {TRANSLATIONS[language].staffBackToShop}
         </Link>

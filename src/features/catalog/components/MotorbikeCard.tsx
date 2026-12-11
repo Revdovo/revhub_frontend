@@ -5,6 +5,7 @@ import { Heart, Scale, Star } from 'lucide-react';
 import type { MotorbikeModel } from '../../../types';
 import { useAsyncResource } from '../../../hooks/useAsyncResource';
 import { useCustomerServices } from '../../../services/customer/useCustomerServices';
+import { ImageWithFallback } from '../../../components/ui/ImageWithFallback';
 
 interface MotorbikeCardProps {
   model: MotorbikeModel;
@@ -33,7 +34,6 @@ export const MotorbikeCard: FC<MotorbikeCardProps> = ({ model, onSelect, compare
   const language = services.language;
   const en = language === 'en';
 
-  const [imageFailed, setImageFailed] = useState(false);
   const [favoriteError, setFavoriteError] = useState(false);
 
   const favorites = useAsyncResource<string[]>(
@@ -61,21 +61,17 @@ export const MotorbikeCard: FC<MotorbikeCardProps> = ({ model, onSelect, compare
     }
   };
 
-  if (imageFailed || !model.image) return null;
-
   return (
-    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
       {/* Thumbnail & Badge */}
       <button
         onClick={onSelect}
-        className="relative block aspect-[4/3] w-full bg-slate-100 text-left"
+        className="relative block aspect-[4/3] w-full bg-slate-100 text-left dark:bg-slate-800"
       >
-        <img
-          src={model.image}
+        <ImageWithFallback
+          src={model.image ?? ''}
           alt={model.name}
-          loading="lazy"
-          onError={() => setImageFailed(true)}
-          className="h-full w-full object-cover"
+          className="h-full w-full"
         />
 
         <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-700">

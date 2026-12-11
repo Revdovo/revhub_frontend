@@ -43,7 +43,7 @@ export const CartPage = () => {
   };
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6 pb-28">
+    <div className="mx-auto max-w-5xl px-4 py-6 pb-28">
       {/* Header */}
       <h1 className="text-3xl font-bold">
         {en ? 'Your cart' : 'Giỏ hàng của bạn'}
@@ -90,62 +90,64 @@ export const CartPage = () => {
                 model && (
                   <article
                     key={model.id}
-                    className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:gap-4"
+                    className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:gap-4"
                   >
-                    <img
-                      src={model.image}
-                      alt=""
-                      className="size-20 rounded-xl object-cover sm:size-24"
-                    />
+                    <div className="flex gap-3 sm:contents">
+                      <img
+                        src={model.image}
+                        alt=""
+                        className="size-20 shrink-0 rounded-xl bg-slate-100 object-cover dark:bg-slate-800 sm:size-24"
+                      />
 
-                    <div className="min-w-0 flex-1">
-                      <Link to={`/products/${model.id}`} className="font-bold">
-                        {en ? model.nameEn ?? model.name : model.name}
-                      </Link>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {model.brand} · {model.year}
-                      </p>
-
-                      <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
-                        {en ? 'Color' : 'Màu'}
-                        <select
-                          aria-label={en ? 'Change color' : 'Đổi màu'}
-                          value={model.variants?.some((variant) => variant.id === variantId && variant.available > 0) ? variantId : ''}
-                          onChange={(event) =>
-                            void updateCart(() =>
-                              services.cart.upsert({
-                                modelId: model.id,
-                                variantId: event.target.value,
-                                color: model.variants?.find((variant) => variant.id === event.target.value)?.color ?? '',
-                              })
-                            )
-                          }
-                          className="h-8 rounded-lg border border-slate-200 px-2"
-                        >
-                          <option value="">{en ? 'Choose an available color' : 'Chọn màu còn hàng'}</option>
-                          {(model.variants ?? []).filter((variant) => variant.available > 0).map((variant) => (
-                            <option key={variant.id} value={variant.id}>
-                              {formatVehicleColor(variant.color, language)} ({variant.available})
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {!model.variants?.some((variant) => variant.id === variantId && variant.available > 0) && (
-                        <p className="mt-1 text-xs text-rose-700">
-                          {en ? 'This color is no longer available. Choose another color.' : 'Màu này không còn hàng. Vui lòng chọn màu khác.'}
+                      <div className="min-w-0 flex-1">
+                        <Link to={`/products/${model.id}`} className="font-bold text-slate-900 hover:underline dark:text-slate-100">
+                          {en ? model.nameEn ?? model.name : model.name}
+                        </Link>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          {model.brand} · {model.year}
                         </p>
-                      )}
 
-                      <p className="mt-2 font-semibold text-blue-800">
-                        {formatVnd(model.basePrice, language)}
-                      </p>
+                        <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                          <span>{en ? 'Color' : 'Màu'}</span>
+                          <select
+                            aria-label={en ? 'Change color' : 'Đổi màu'}
+                            value={model.variants?.some((variant) => variant.id === variantId && variant.available > 0) ? variantId : ''}
+                            onChange={(event) =>
+                              void updateCart(() =>
+                                services.cart.upsert({
+                                  modelId: model.id,
+                                  variantId: event.target.value,
+                                  color: model.variants?.find((variant) => variant.id === event.target.value)?.color ?? '',
+                                })
+                              )
+                            }
+                            className="h-9 w-full max-w-full rounded-lg border border-slate-200 bg-white px-2 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-auto"
+                          >
+                            <option value="">{en ? 'Choose an available color' : 'Chọn màu còn hàng'}</option>
+                            {(model.variants ?? []).filter((variant) => variant.available > 0).map((variant) => (
+                              <option key={variant.id} value={variant.id}>
+                                {formatVehicleColor(variant.color, language)} ({variant.available})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {!model.variants?.some((variant) => variant.id === variantId && variant.available > 0) && (
+                          <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">
+                            {en ? 'This color is no longer available. Choose another color.' : 'Màu này không còn hàng. Vui lòng chọn màu khác.'}
+                          </p>
+                        )}
+
+                        <p className="mt-2 font-semibold text-brand-700 dark:text-brand-300">
+                          {formatVnd(model.basePrice, language)}
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="flex flex-col justify-between">
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-2 dark:border-slate-800 sm:flex-col sm:items-end sm:justify-between sm:border-t-0 sm:pt-0">
                       <button
                         aria-label={en ? 'Remove item' : 'Xóa sản phẩm'}
                         onClick={() => void updateCart(() => services.cart.remove(model.id))}
-                        className="grid size-10 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+                        className="grid size-10 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                       >
                         <Trash2 className="size-4" />
                       </button>
@@ -153,7 +155,7 @@ export const CartPage = () => {
                       <button
                         disabled={!model.stockAvailable || !model.variants?.some((variant) => variant.id === variantId && variant.available > 0)}
                         onClick={() => navigate(`/checkout/${model.id}`)}
-                        className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white disabled:bg-slate-400"
+                        className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-700 px-3.5 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:bg-slate-400 dark:disabled:bg-slate-700"
                       >
                         {en ? 'Reserve' : 'Đặt xe'}
                         <ArrowRight className="size-4" />
@@ -165,32 +167,32 @@ export const CartPage = () => {
           </div>
 
           {/* Subtotal Summary */}
-          <div className="mt-5 rounded-2xl bg-white p-4 text-right shadow-sm">
-            <p className="text-sm text-slate-500">
+          <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               {en ? 'Estimated listed-price subtotal' : 'Tạm tính theo giá niêm yết'}
             </p>
-            <p className="mt-1 text-xl font-bold">
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">
               {formatVnd(subtotal, language)}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {en ? 'Fees are calculated at checkout.' : 'Phí được ước tính ở bước đặt xe.'}
             </p>
           </div>
         </>
       ) : (
         /* Empty State */
-        <div className="mt-8 rounded-2xl bg-white p-10 text-center">
-          <h2 className="text-lg font-semibold">
+        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             {en ? 'Your cart is empty' : 'Giỏ hàng đang trống'}
           </h2>
           <button
             onClick={() => navigate('/catalog')}
-            className="mt-4 rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white"
+            className="mt-4 rounded-xl bg-brand-700 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-800"
           >
             {en ? 'Explore catalog' : 'Khám phá danh mục'}
           </button>
         </div>
       )}
-    </main>
+    </div>
   );
 };

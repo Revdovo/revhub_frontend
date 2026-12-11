@@ -7,6 +7,7 @@ import { useCustomerServices } from '../../../services/customer/useCustomerServi
 import { useAsyncResource } from '../../../hooks/useAsyncResource';
 import { formatVnd, formatVehicleColor } from '../../../utils/formatters';
 import { calculateOnTheRoadPrice } from '../../../utils/calc';
+import { ImageWithFallback } from '../../../components/ui/ImageWithFallback';
 
 export const CheckoutPage = () => {
   const { modelId = '' } = useParams();
@@ -135,34 +136,34 @@ export const CheckoutPage = () => {
 
   if (product.status === 'error') {
     return (
-      <main className="p-12 text-center text-slate-900 dark:text-slate-100">
+      <div className="p-12 text-center text-slate-900 dark:text-slate-100">
         <h1 className="font-bold">
           {en ? 'Could not load this product' : 'Chưa tải được thông tin xe'}
         </h1>
         <button
           type="button"
           onClick={product.retry}
-          className="mt-3 text-blue-600 underline hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
+          className="mt-3 font-semibold text-brand-700 underline hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200"
         >
           {en ? 'Try again' : 'Thử lại'}
         </button>
-      </main>
+      </div>
     );
   }
 
   if (!model) {
     return (
-      <main className="p-12 text-center text-slate-900 dark:text-slate-100">
+      <div className="p-12 text-center text-slate-900 dark:text-slate-100">
         <h1 className="font-bold">
           {en ? 'Product unavailable' : 'Không tìm thấy xe'}
         </h1>
         <Link
           to="/catalog"
-          className="mt-3 inline-block text-blue-600 underline hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
+          className="mt-3 inline-block font-semibold text-brand-700 underline hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200"
         >
           {en ? 'Back to catalog' : 'Về danh mục'}
         </Link>
-      </main>
+      </div>
     );
   }
 
@@ -189,7 +190,7 @@ export const CheckoutPage = () => {
         onChange={(event) =>
           setForm((prev) => ({ ...prev, [key]: event.target.value }))
         }
-        className={`mt-1.5 h-11 w-full rounded-xl border bg-white px-3 text-slate-900 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-400 ${
+        className={`mt-1.5 h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-100 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-brand-400 dark:focus:ring-brand-900 ${
           fieldErrors[key]
             ? 'border-rose-500 dark:border-rose-400'
             : 'border-slate-300 dark:border-slate-700'
@@ -204,145 +205,255 @@ export const CheckoutPage = () => {
   );
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 pb-28 text-slate-900 dark:text-slate-100">
-      <p className="text-xs font-bold uppercase tracking-widest text-blue-700 dark:text-blue-400">
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-28 text-slate-900 dark:text-slate-100 sm:px-6 lg:px-8">
+      <p className="text-xs font-bold uppercase tracking-widest text-brand-700 dark:text-brand-300">
         {en ? 'Deposit checkout' : 'Thanh toán tiền cọc'}
       </p>
-      <h1 className="mt-2 text-3xl font-bold">
+      <h1 className="mt-1.5 text-3xl font-bold tracking-tight">
         {en ? 'Checkout' : 'Thông tin đặt xe'}
       </h1>
-      <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+      <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
         {en
-        ? `Reserve this exact VIN for ${holdMinutes} minutes, then pay the deposit online. The remaining balance is paid at the dealership.`
-        : `Xe đúng VIN và màu đã chọn được giữ trong ${holdMinutes} phút. Thanh toán tiền cọc trực tuyến; phần còn lại trả tại đại lý.`}
+          ? `Reserve this exact VIN for ${holdMinutes} minutes, then pay the deposit online. The remaining balance is paid at the dealership.`
+          : `Xe đúng VIN và màu đã chọn được giữ trong ${holdMinutes} phút. Thanh toán tiền cọc trực tuyến; phần còn lại trả tại đại lý.`}
       </p>
-      {checkoutConfig.status === 'loading' && <p className="mt-2 text-xs text-slate-500">{en ? 'Loading payment settings…' : 'Đang tải cấu hình thanh toán…'}</p>}
-      {checkoutConfig.status === 'error' && <button type="button" onClick={checkoutConfig.retry} className="mt-2 text-xs font-semibold text-blue-700 underline">{en ? 'Retry payment settings' : 'Tải lại cấu hình thanh toán'}</button>}
 
-      <form
-        onSubmit={submit}
-        className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
-      >
-        {/* Product summary card */}
-        <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/60">
-          <h2 className="font-bold text-slate-900 dark:text-slate-100">
-            {en ? model.nameEn ?? model.name : model.name}
-          </h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {selectedVariant ? formatVehicleColor(selectedVariant.color, language) : en ? 'No available color selected' : 'Chưa chọn màu còn xe'}
-          </p>
-          {availableVariants.length > 1 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {availableVariants.map((variant) => (
-                <button
-                  key={variant.id}
-                  type="button"
-                  onClick={() => setPickedVariantId(variant.id)}
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${selectedVariant?.id === variant.id ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}
-                >
-                  {formatVehicleColor(variant.color, language)}
-                </button>
-              ))}
-            </div>
-          )}
-          <p className="mt-2 font-semibold text-blue-700 dark:text-blue-400">
-            {formatVnd(model.basePrice, language)}
-          </p>
-        </div>
-
-        {/* Cost breakdown card */}
-        <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800 dark:bg-slate-900">
-          <h2 className="font-semibold text-slate-900 dark:text-slate-100">
-            {en ? 'Estimated total' : 'Tổng chi phí ước tính'}
-          </h2>
-          <div className="mt-3 space-y-2 text-sm text-slate-700 dark:text-slate-300">
-            {[
-              [en ? 'Registration fee' : 'Lệ phí trước bạ', estimate.registrationFee],
-              [en ? 'License plate fee' : 'Lệ phí biển số', estimate.licensePlateFee],
-              [en ? 'Insurance' : 'Bảo hiểm', estimate.insuranceFee],
-              [en ? 'Paperwork service' : 'Dịch vụ giấy tờ', estimate.serviceFee],
-            ].map(([label, value]) => (
-              <p key={String(label)} className="flex justify-between">
-                <span>{label}</span>
-                <span className="font-medium text-slate-900 dark:text-slate-100">
-                  {formatVnd(Number(value), language)}
-                </span>
-              </p>
-            ))}
-            <p className="flex justify-between border-t border-slate-200 pt-2 font-bold text-slate-900 dark:border-slate-800 dark:text-slate-100">
-              <span>{en ? 'Estimated total' : 'Tổng ước tính'}</span>
-              <span className="text-blue-700 dark:text-blue-400">
-                {formatVnd(estimate.totalPrice, language)}
-              </span>
-            </p>
-          </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            {en
-              ? 'Estimate updates with registration province and paperwork package. All vehicles are handed over in person at the showroom.'
-              : 'Ước tính thay đổi theo tỉnh thành đăng ký và gói giấy tờ. Toàn bộ xe được bàn giao trực tiếp tại showroom.'}
-          </p>
-          <div className="mt-4 space-y-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
-            <p className="flex justify-between"><span>{en ? 'Deposit due now' : 'Tiền cọc cần thanh toán'}</span><strong>{depositAmount > 0 ? formatVnd(depositAmount, language) : '—'}</strong></p>
-            <p className="flex justify-between"><span>{en ? 'Remaining at dealership' : 'Còn lại tại đại lý'}</span><strong>{formatVnd(Math.max(0, estimate.totalPrice - depositAmount), language)}</strong></p>
-          </div>
-        </div>
-
-        {/* Customer contact fields */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {renderField('userName', en ? 'Full name' : 'Họ và tên')}
-          {renderField('userPhone', en ? 'Phone number' : 'Số điện thoại', true, 'tel')}
-          {renderField('userCccd', en ? 'ID number' : 'Số CCCD', true)}
-          {renderField('province', en ? 'Registration province' : 'Tỉnh/thành đăng ký')}
-        </div>
-
-        {/* Handover notice (Showroom only, per scope) */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300">
-          <span className="font-semibold">{en ? 'Handover method:' : 'Hình thức nhận xe:'}</span>{' '}
-          {en ? 'In-person pickup at RevHub Showroom' : 'Nhận xe trực tiếp tại Showroom RevHub'}
-        </div>
-
-        {/* Paperwork select */}
-        <label className="block text-sm font-medium text-slate-800 dark:text-slate-200">
-          {en ? 'Paperwork service' : 'Gói giấy tờ'}
-          <select
-            value={form.paperworkPackage}
-            onChange={(event) =>
-              setForm({
-                ...form,
-                paperworkPackage: event.target.value as typeof form.paperworkPackage,
-              })
-            }
-            className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 outline-none transition focus:border-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-blue-400"
-          >
-            <option value="FULL">
-              {en ? 'Full service (estimate)' : 'Trọn gói (ước tính)'}
-            </option>
-            <option value="SELF">
-              {en ? 'Self-managed paperwork' : 'Tự làm giấy tờ'}
-            </option>
-          </select>
-        </label>
-
-        {error && (
-          <p role="alert" className="text-sm font-medium text-rose-600 dark:text-rose-400">
-            {error}
-          </p>
-        )}
-
+      {checkoutConfig.status === 'loading' && (
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          {en ? 'Loading payment settings…' : 'Đang tải cấu hình thanh toán…'}
+        </p>
+      )}
+      {checkoutConfig.status === 'error' && (
         <button
-          type="submit"
-          disabled={pending || !checkoutConfig.data || depositAmount <= 0 || model.stockAvailable <= 0 || !selectedVariant}
-          className="h-12 w-full rounded-xl bg-blue-600 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:bg-blue-600 dark:hover:bg-blue-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-600"
+          type="button"
+          onClick={checkoutConfig.retry}
+          className="mt-2 text-xs font-semibold text-brand-700 underline dark:text-brand-300"
         >
-          {pending
-            ? en
-              ? 'Submitting…'
-              : 'Đang gửi…'
-            : en
-              ? 'Continue to deposit payment'
-              : 'Tiếp tục thanh toán tiền cọc'}
+          {en ? 'Retry payment settings' : 'Tải lại cấu hình thanh toán'}
         </button>
+      )}
+
+      <form onSubmit={submit} className="mt-6 grid items-start gap-6 lg:grid-cols-12">
+        {/* Left Column: Steps 1-3 */}
+        <div className="space-y-5 lg:col-span-7">
+          {/* Step 1: Variant / Color */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 place-items-center rounded-full bg-brand-700 text-xs font-bold text-white">
+                1
+              </span>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                {en ? 'Vehicle color & availability' : 'Chọn phiên bản & màu xe'}
+              </h2>
+            </div>
+
+            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+              {selectedVariant
+                ? `${en ? 'Selected:' : 'Đang chọn:'} ${formatVehicleColor(selectedVariant.color, language)} (${selectedVariant.available} ${en ? 'available' : 'xe sẵn có'})`
+                : en
+                  ? 'No available color selected'
+                  : 'Chưa chọn màu còn xe'}
+            </p>
+
+            {availableVariants.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {availableVariants.map((variant) => {
+                  const active = selectedVariant?.id === variant.id;
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => setPickedVariantId(variant.id)}
+                      className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                        active
+                          ? 'border-brand-700 bg-brand-50 text-brand-800 ring-2 ring-brand-500/20 dark:border-brand-400 dark:bg-brand-950/60 dark:text-brand-200'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {formatVehicleColor(variant.color, language)} · {variant.available}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Step 2: Buyer Contact Details */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 place-items-center rounded-full bg-brand-700 text-xs font-bold text-white">
+                2
+              </span>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                {en ? 'Buyer & registration information' : 'Thông tin người mua & đăng ký xe'}
+              </h2>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {renderField('userName', en ? 'Full name' : 'Họ và tên')}
+              {renderField('userPhone', en ? 'Phone number' : 'Số điện thoại', true, 'tel')}
+              {renderField('userCccd', en ? 'ID number' : 'Số CCCD', true)}
+              {renderField('province', en ? 'Registration province' : 'Tỉnh/thành đăng ký')}
+            </div>
+          </section>
+
+          {/* Step 3: Handover & Paperwork Package */}
+          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 place-items-center rounded-full bg-brand-700 text-xs font-bold text-white">
+                3
+              </span>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                {en ? 'Handover & paperwork service' : 'Hình thức nhận xe & gói giấy tờ'}
+              </h2>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+              <span className="font-semibold">{en ? 'Handover method:' : 'Hình thức nhận xe:'}</span>{' '}
+              {en ? 'In-person pickup at RevHub Showroom' : 'Nhận xe trực tiếp tại Showroom RevHub'}
+            </div>
+
+            <div>
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                {en ? 'Paperwork service' : 'Gói giấy tờ'}
+              </p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                {([
+                  {
+                    value: 'FULL',
+                    title: en ? 'Full service (estimate)' : 'Trọn gói (ước tính)',
+                    desc: en ? 'Showroom handles tax & plate registration.' : 'Showroom hỗ trợ làm thuế trước bạ & biển số.',
+                  },
+                  {
+                    value: 'SELF',
+                    title: en ? 'Self-managed paperwork' : 'Tự làm giấy tờ',
+                    desc: en ? 'You handle vehicle registration independently.' : 'Bạn tự thực hiện thủ tục đăng ký biển số.',
+                  },
+                ] as const).map((pkg) => {
+                  const selected = form.paperworkPackage === pkg.value;
+                  return (
+                    <label
+                      key={pkg.value}
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3.5 transition ${
+                        selected
+                          ? 'border-brand-700 bg-brand-50/70 dark:border-brand-400 dark:bg-brand-950/50'
+                          : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="paperworkPackage"
+                        value={pkg.value}
+                        checked={selected}
+                        onChange={() => setForm({ ...form, paperworkPackage: pkg.value })}
+                        className="mt-0.5 size-4 accent-brand-700"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {pkg.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+                          {pkg.desc}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Right Column: Sticky Order Summary */}
+        <aside className="lg:sticky lg:top-6 lg:col-span-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+            <div className="flex items-center gap-3.5 border-b border-slate-100 pb-4 dark:border-slate-800">
+              <ImageWithFallback
+                src={model.image ?? ''}
+                alt={en ? model.nameEn ?? model.name : model.name}
+                className="size-20 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
+                  {model.brand}
+                </p>
+                <h2 className="truncate text-base font-bold text-slate-900 dark:text-slate-100">
+                  {en ? model.nameEn ?? model.name : model.name}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {selectedVariant ? formatVehicleColor(selectedVariant.color, language) : '—'}
+                </p>
+                <p className="mt-1 text-sm font-bold text-brand-700 dark:text-brand-300">
+                  {formatVnd(model.basePrice, language)}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {en ? 'Estimated total' : 'Tổng chi phí ước tính'}
+              </h3>
+              <div className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                {[
+                  [en ? 'Registration fee' : 'Lệ phí trước bạ', estimate.registrationFee],
+                  [en ? 'License plate fee' : 'Lệ phí biển số', estimate.licensePlateFee],
+                  [en ? 'Insurance' : 'Bảo hiểm', estimate.insuranceFee],
+                  [en ? 'Paperwork service' : 'Dịch vụ giấy tờ', estimate.serviceFee],
+                ].map(([label, value]) => (
+                  <p key={String(label)} className="flex justify-between gap-2">
+                    <span>{label}</span>
+                    <span className="font-medium text-slate-900 dark:text-slate-100">
+                      {formatVnd(Number(value), language)}
+                    </span>
+                  </p>
+                ))}
+                <p className="flex justify-between border-t border-slate-200 pt-2.5 text-base font-bold text-slate-900 dark:border-slate-800 dark:text-slate-100">
+                  <span>{en ? 'Estimated total' : 'Tổng ước tính'}</span>
+                  <span className="text-brand-700 dark:text-brand-300">
+                    {formatVnd(estimate.totalPrice, language)}
+                  </span>
+                </p>
+              </div>
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                {en
+                  ? 'Estimate updates with registration province and paperwork package.'
+                  : 'Ước tính tự động cập nhật theo tỉnh thành đăng ký và gói giấy tờ.'}
+              </p>
+            </div>
+
+            <div className="mt-4 space-y-2 rounded-xl bg-brand-50 p-3.5 text-sm dark:bg-brand-950/60">
+              <p className="flex justify-between font-bold text-brand-900 dark:text-brand-100">
+                <span>{en ? 'Deposit due now' : 'Tiền cọc cần thanh toán'}</span>
+                <span>{depositAmount > 0 ? formatVnd(depositAmount, language) : '—'}</span>
+              </p>
+              <p className="flex justify-between text-xs text-brand-800/80 dark:text-brand-200/80">
+                <span>{en ? 'Remaining at dealership' : 'Còn lại tại đại lý'}</span>
+                <strong>{formatVnd(Math.max(0, estimate.totalPrice - depositAmount), language)}</strong>
+              </p>
+            </div>
+
+            {error && (
+              <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-600 dark:bg-rose-950/40 dark:text-rose-400">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={pending || !checkoutConfig.data || depositAmount <= 0 || model.stockAvailable <= 0 || !selectedVariant}
+              className="mt-5 h-12 w-full rounded-xl bg-brand-700 font-semibold text-white shadow-xs transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-600"
+            >
+              {pending
+                ? en
+                  ? 'Submitting…'
+                  : 'Đang gửi…'
+                : en
+                  ? 'Continue to deposit payment'
+                  : 'Tiếp tục thanh toán tiền cọc'}
+            </button>
+          </div>
+        </aside>
       </form>
-    </main>
+    </div>
   );
 };

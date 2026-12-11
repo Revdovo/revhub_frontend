@@ -22,6 +22,7 @@ pnpm-debug.log*
 .turbo/
 playwright-report/
 test-results/
+reports/
 
 # Local runtime uploads and generated media
 uploads/

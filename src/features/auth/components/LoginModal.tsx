@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ShieldCheck, X } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
 import { authApi } from '../../../services/apiClient'
@@ -21,6 +21,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [busy, onClose])
 
   // Helper xóa lỗi của một trường cụ thể
   const clearFieldError = (fieldName: string) => {
@@ -113,11 +121,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
     }
   }
 
-  const toggleAuthMode = () => {
-    setRegister((prev) => !prev)
+  const setAuthMode = (nextRegister: boolean) => {
+    setRegister(nextRegister)
     setError('')
     setFieldErrors({})
   }
+
+  const toggleAuthMode = () => setAuthMode(!register)
 
   return (
     <div
@@ -157,97 +167,149 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
         </header>
 
         <form noValidate onSubmit={submit} className="space-y-3 p-4 sm:p-6">
+          {!forgotPassword && (
+            <div role="tablist" aria-label={isEnglish ? 'Authentication mode' : 'Chế độ tài khoản'} className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!register}
+                onClick={() => setAuthMode(false)}
+                className={`min-h-9 rounded-lg text-xs font-semibold transition ${
+                  !register
+                    ? 'bg-white text-brand-800 shadow-xs dark:bg-slate-900 dark:text-brand-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                }`}
+              >
+                {isEnglish ? 'Sign in' : 'Đăng nhập'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={register}
+                onClick={() => setAuthMode(true)}
+                className={`min-h-9 rounded-lg text-xs font-semibold transition ${
+                  register
+                    ? 'bg-white text-brand-800 shadow-xs dark:bg-slate-900 dark:text-brand-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                }`}
+              >
+                {isEnglish ? 'Create account' : 'Tạo tài khoản'}
+              </button>
+            </div>
+          )}
+
           {register && (
             <>
-              <input
-                aria-label={isEnglish ? 'Full name' : 'Họ và tên'}
-                aria-invalid={!!fieldErrors.fullName}
-                maxLength={120}
-                value={fullName}
-                onChange={(e) => {
-                  setFullName(e.target.value)
-                  clearFieldError('fullName')
-                }}
-                placeholder={isEnglish ? 'Full name' : 'Họ và tên'}
-                className="w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-800"
-              />
-              <input
-                aria-label={isEnglish ? 'Phone' : 'Số điện thoại'}
-                aria-invalid={!!fieldErrors.phone}
-                maxLength={32}
-                value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value)
-                  clearFieldError('phone')
-                }}
-                placeholder={isEnglish ? 'Phone' : 'Số điện thoại'}
-                className="w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-800"
-              />
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                {isEnglish ? 'Full name' : 'Họ và tên'}
+                <input
+                  aria-label={isEnglish ? 'Full name' : 'Họ và tên'}
+                  aria-invalid={!!fieldErrors.fullName}
+                  maxLength={120}
+                  value={fullName}
+                  onChange={(e) => {
+                    setFullName(e.target.value)
+                    clearFieldError('fullName')
+                  }}
+                  placeholder={isEnglish ? 'Full name' : 'Họ và tên'}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-brand-900"
+                />
+              </label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                {isEnglish ? 'Phone' : 'Số điện thoại'}
+                <input
+                  aria-label={isEnglish ? 'Phone' : 'Số điện thoại'}
+                  aria-invalid={!!fieldErrors.phone}
+                  maxLength={32}
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value)
+                    clearFieldError('phone')
+                  }}
+                  placeholder={isEnglish ? 'Phone' : 'Số điện thoại'}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-brand-900"
+                />
+              </label>
             </>
           )}
 
-          <input
-            aria-label="Email"
-            aria-invalid={!!fieldErrors.email}
-            type="email"
-            maxLength={254}
-            autoComplete="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value)
-              clearFieldError('email')
-            }}
-            placeholder="Email"
-            className="w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-800"
-          />
-
-          {!forgotPassword && <input
-            aria-label={isEnglish ? 'Password' : 'Mật khẩu'}
-            aria-invalid={!!fieldErrors.password}
-            type="password"
-            autoComplete={register ? 'new-password' : 'current-password'}
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value)
-              clearFieldError('password')
-            }}
-            placeholder={isEnglish ? 'Password' : 'Mật khẩu'}
-            className="w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-800"
-          />}
-
-          {register && !forgotPassword && (
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+            Email
             <input
-              aria-label={isEnglish ? 'Confirm password' : 'Nhập lại mật khẩu'}
-              aria-invalid={!!fieldErrors.confirmPassword}
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
+              aria-label="Email"
+              aria-invalid={!!fieldErrors.email}
+              type="email"
+              maxLength={254}
+              autoComplete="email"
+              value={email}
               onChange={(e) => {
-                setConfirmPassword(e.target.value)
-                clearFieldError('confirmPassword')
+                setEmail(e.target.value)
+                clearFieldError('email')
               }}
-              placeholder={isEnglish ? 'Confirm password' : 'Nhập lại mật khẩu'}
-              className="w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-800"
+              placeholder="Email"
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-brand-900"
             />
+          </label>
+
+          {!forgotPassword && (
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+              {isEnglish ? 'Password' : 'Mật khẩu'}
+              <input
+                aria-label={isEnglish ? 'Password' : 'Mật khẩu'}
+                aria-invalid={!!fieldErrors.password}
+                type="password"
+                autoComplete={register ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  clearFieldError('password')
+                }}
+                placeholder={isEnglish ? 'Password' : 'Mật khẩu'}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-brand-900"
+              />
+            </label>
           )}
 
-          <div className="flex min-h-12 items-start" aria-live="polite">
-            {formMessage && <p role="alert" className="text-sm text-rose-600">{formMessage}</p>}
+          {register && !forgotPassword && (
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+              {isEnglish ? 'Confirm password' : 'Nhập lại mật khẩu'}
+              <input
+                aria-label={isEnglish ? 'Confirm password' : 'Nhập lại mật khẩu'}
+                aria-invalid={!!fieldErrors.confirmPassword}
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value)
+                  clearFieldError('confirmPassword')
+                }}
+                placeholder={isEnglish ? 'Confirm password' : 'Nhập lại mật khẩu'}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-brand-900"
+              />
+            </label>
+          )}
+
+          <div className="flex min-h-8 items-start" aria-live="polite">
+            {formMessage && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{formMessage}</p>}
           </div>
 
           <button
             type="submit"
             disabled={busy}
-            className="min-h-12 w-full rounded-xl bg-blue-700 px-4 font-semibold text-white disabled:opacity-60"
+            className="min-h-12 w-full rounded-xl bg-brand-700 px-4 font-semibold text-white transition hover:bg-brand-800 disabled:opacity-60"
           >
             {busy ? (isEnglish ? 'Please wait…' : 'Đang xử lý…') : forgotPassword ? (isEnglish ? 'Send reset link' : 'Gửi liên kết đặt lại') : register ? (isEnglish ? 'Create account' : 'Tạo tài khoản') : (isEnglish ? 'Sign in' : 'Đăng nhập')}
           </button>
 
-          {!register && !forgotPassword && <button type="button" onClick={() => { setForgotPassword(true); setError('') }} className="w-full py-1 text-sm text-slate-500">{isEnglish ? 'Forgot password?' : 'Quên mật khẩu?'}</button>}
+          {!register && !forgotPassword && (
+            <button type="button" onClick={() => { setForgotPassword(true); setError('') }} className="w-full py-1 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
+              {isEnglish ? 'Forgot password?' : 'Quên mật khẩu?'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => { if (forgotPassword) { setForgotPassword(false); setError('') } else toggleAuthMode() }}
-            className="w-full py-2 text-sm font-semibold text-blue-700"
+            className="w-full py-2 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300"
           >
             {forgotPassword ? (isEnglish ? 'Back to sign in' : 'Quay lại đăng nhập') : register ? (isEnglish ? 'Already have an account? Sign in' : 'Đã có tài khoản? Đăng nhập') : (isEnglish ? 'Create an account' : 'Tạo tài khoản mới')}
           </button>

@@ -136,23 +136,35 @@ export const CatalogPage = () => {
         </label>
 
         <button
+          type="button"
           onClick={() => setParams({})}
-          className="mt-auto h-10 rounded-lg bg-slate-100 text-sm font-semibold text-slate-700"
+          className="mt-auto h-10 rounded-lg bg-slate-100 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
           {en ? 'Reset filters' : 'Xóa bộ lọc'}
         </button>
       </div>
 
       {resource.status === 'loading' && (
-        <p className="py-12 text-center text-sm text-slate-500">
-          {en ? 'Loading vehicles…' : 'Đang tải danh mục…'}
-        </p>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-busy="true">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="aspect-[4/3] animate-pulse bg-slate-200 dark:bg-slate-800" />
+              <div className="space-y-2 p-3">
+                <div className="h-4 w-3/4 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                <div className="h-4 w-1/2 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+              </div>
+            </div>
+          ))}
+        </div>
       )}
 
       {resource.status === 'error' && (
         <div className="py-12 text-center">
           <p>{en ? 'Could not load vehicles.' : 'Chưa tải được danh mục xe.'}</p>
-          <button onClick={resource.retry} className="mt-3 text-blue-700 underline">
+          <button type="button" onClick={resource.retry} className="mt-3 font-semibold text-brand-700 underline dark:text-brand-300">
             {en ? 'Try again' : 'Thử lại'}
           </button>
         </div>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import {
   UserRole,
   AppLanguage,
@@ -15,7 +15,7 @@ import {
 import { calculateOnTheRoadPrice, DEFAULT_SYSTEM_CONFIG } from '../utils/calc';
 import { t, TranslationKey } from '../utils/translations';
 import type { CartItem, CheckoutRequest } from '../services/customer/contracts';
-import { authApi, type ApiUser } from '../services/apiClient';
+import { api, authApi, type ApiUser } from '../services/apiClient';
 
 interface AppContextType {
   currentUser: UserAccount | null;
@@ -61,6 +61,8 @@ interface AppContextType {
   favoriteModelIds: string[];
   setFavoriteModel: (modelId: string, saved: boolean) => void;
   cartItems: CartItem[];
+  cartCount: number;
+  refreshCartCount: () => Promise<void>;
   upsertCartItem: (item: CartItem) => void;
   removeCartItem: (modelId: string) => void;
   addReview: (review: Omit<VehicleReview, 'id' | 'date'>, orderId?: string) => void;
@@ -91,12 +93,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [favoriteModelIds, setFavoriteModelIds] = useState<string[]>([]);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [cartCount, setCartCount] = useState<number>(0);
 
   const role: UserRole = currentUser ? currentUser.role : 'GUEST';
   const demoAccounts: UserAccount[] = [];
   const acceptUser = (user: ApiUser) => setCurrentUser({ id: user.id, email: user.email, role: user.role === 'CUSTOMER' ? 'CUST' : user.role === 'SELLER' ? 'SALE' : 'ADMIN', name: user.full_name, phone: user.phone, department: user.department ?? undefined });
   const reloadCurrentUser = async () => { try { acceptUser(await authApi.current()); } catch { setCurrentUser(null); } };
-  const logout = () => { void authApi.signOut().finally(() => setCurrentUser(null)); };
+  const logout = () => { void authApi.signOut().finally(() => { setCurrentUser(null); setCartCount(0); }); };
+
+  const refreshCartCount = useCallback(async () => {
+    if (!currentUser || currentUser.role !== 'CUST') {
+      setCartCount(0);
+      return;
+    }
+    try {
+      const rows = await api<Array<unknown>>('/customer/cart');
+      setCartCount(Array.isArray(rows) ? rows.length : 0);
+    } catch {
+      // Keep existing count on transient network failure
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    void refreshCartCount();
+  }, [refreshCartCount]);
+
+  useEffect(() => {
+    const sync = () => { void refreshCartCount(); };
+    window.addEventListener('focus', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [refreshCartCount]);
 
   useEffect(() => {
     let active = true;
@@ -290,6 +320,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         favoriteModelIds,
         setFavoriteModel,
         cartItems,
+        cartCount,
+        refreshCartCount,
         upsertCartItem,
         removeCartItem,
         addReview,

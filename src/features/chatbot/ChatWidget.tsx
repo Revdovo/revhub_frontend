@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { Link } from 'react-router';
 import { MessageCircle, X, Send, ExternalLink, Sparkles, User, Bot, CheckCircle2, Headset } from 'lucide-react';
 import { api, ApiError } from '../../services/apiClient';
 import { streamApiEvents } from '../../services/apiClient';
@@ -311,16 +312,30 @@ export function ChatWidget() {
       ? STARTER_PROMPTS
       : [];
 
+  const stripXmlTags = (raw: string) => raw
+    .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+    .replace(/<thinking>[\s\S]*?(?:<\/thinking>|$)/gi, '')
+    .replace(/<thought>[\s\S]*?(?:<\/thought>|$)/gi, '')
+    .replace(/<(?:state|status|recommendations|quickReplies|handoff)>[\s\S]*?(?:<\/(?:state|status|recommendations|quickReplies|handoff)>|$)/gi, '')
+    .replace(/<\/?[a-zA-Z_][a-zA-Z0-9_:-]*(?:\s[^<>]*)?\/?>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
   const renderFitBadge = (tier: string) => {
     switch (tier) {
+      case 'EXCELLENT':
       case 'FLAT_FOOT':
-        return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"><CheckCircle2 size={12}/> Chạm đất vững</span>;
+        return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"><CheckCircle2 size={12}/> Rất phù hợp</span>;
+      case 'GOOD':
+        return <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"><CheckCircle2 size={12}/> Phù hợp</span>;
+      case 'MODERATE':
       case 'ONE_FOOT':
-        return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Kiễng một chân</span>;
       case 'TIPTOE':
-        return <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-medium text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">Nhón chân</span>;
+        return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Nên ngồi thử</span>;
+      case 'CHALLENGING':
+        return <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-medium text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">Yên khá cao</span>;
       default:
-        return <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">Chưa đủ dữ liệu đánh giá độ vừa vặn</span>;
+        return <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">Cần chiều cao</span>;
     }
   };
 
@@ -346,6 +361,23 @@ export function ChatWidget() {
               </div>
             </div>
             <div className="flex items-center gap-1">
+              {customerAccount && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setSession('');
+                    setMessages([]);
+                    setChatStatus('AI_ACTIVE');
+                    setHistoryError('');
+                    setRideRequestFor(null);
+                  }}
+                  title="Bắt đầu cuộc trò chuyện mới"
+                  className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-50"
+                >
+                  + Mới
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Đóng"
@@ -427,7 +459,7 @@ export function ChatWidget() {
                       }`}
                     >
                       {item.sender === 'seller' && <div className="mb-1 text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">Nhân viên RevHub</div>}
-                      {item.text && <p className="whitespace-pre-line leading-relaxed text-[13px]">{isUser ? item.text : (parsed?.message || parseMessageContent(item.text).text)}</p>}
+                      {item.text && <p className="whitespace-pre-line leading-relaxed text-[13px]">{isUser ? item.text : stripXmlTags(parsed?.message || parseMessageContent(item.text).text)}</p>}
 
                       {item.card && !(item.sender === 'assistant' && messages.some((entry) =>
                         entry.parsed?.recommendations.some((recommendation) =>
@@ -441,12 +473,12 @@ export function ChatWidget() {
                               {formatVnd(item.card.price)}
                             </div>
                           ) : null}
-                          <a
-                            href={'/products/' + encodeURIComponent(item.card.productModelId)}
+                          <Link
+                            to={'/products/' + encodeURIComponent(item.card.productModelId)}
                             className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400"
                           >
                             Xem chi tiết xe <ExternalLink size={11} />
-                          </a>
+                          </Link>
                         </div>
                       )}
 
@@ -454,7 +486,7 @@ export function ChatWidget() {
                       {!isUser && parsed?.recommendations && parsed.recommendations.length > 0 && (
                         <div className="mt-3 space-y-2 border-t border-slate-200/80 pt-2.5 dark:border-slate-700/80">
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                            Xe tham khảo theo bộ lọc của bạn (chưa phải xếp hạng độ vừa vặn):
+                            Gợi ý phù hợp cho bạn:
                           </span>
                           {parsed.recommendations.slice(0, 3).map((m) => (
                             <div
@@ -492,12 +524,12 @@ export function ChatWidget() {
 
                               <div className="mt-2 flex items-center justify-end">
                                 <button type="button" onClick={() => { setRideRequestFor({ id: m.productModelId, name: m.name }); setRideRequestSent(false); rideRequestKey.current = ''; }} className="mr-3 text-[11px] font-medium text-emerald-700 hover:underline dark:text-emerald-400">Yêu cầu ngồi thử</button>
-                                <a
-                                  href={`/products/${encodeURIComponent(m.productModelId)}`}
+                                <Link
+                                  to={`/products/${encodeURIComponent(m.productModelId)}`}
                                   className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400"
                                 >
                                   Xem chi tiết xe <ExternalLink size={11} />
-                                </a>
+                                </Link>
                               </div>
                             </div>
                           ))}

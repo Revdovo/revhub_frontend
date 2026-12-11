@@ -220,7 +220,7 @@ export function ChatbotSettingsPage() {
     <div className="mx-auto max-w-4xl space-y-6 p-6">
       <header className="border-b border-slate-200 pb-4 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-700 text-white shadow-md">
             <Brain size={22} />
           </div>
           <div>
@@ -237,7 +237,7 @@ export function ChatbotSettingsPage() {
           <div className="flex items-center justify-between rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
             <div>
               <strong className="block text-sm font-semibold text-slate-900 dark:text-white">Trạng thái hoạt động</strong>
-              <span className="text-xs text-slate-500">Bật/tắt trợ lý tư vấn trên toàn bộ website</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">Bật/tắt trợ lý tư vấn trên toàn bộ website</span>
             </div>
             <label className="relative inline-flex cursor-pointer items-center">
               <input
@@ -247,7 +247,7 @@ export function ChatbotSettingsPage() {
                 onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
                 className="peer sr-only"
               />
-              <div className="peer h-6 w-11 rounded-full bg-slate-300 peer-checked:bg-blue-600 peer-focus:outline-none dark:bg-slate-700"></div>
+              <div className="relative h-6 w-11 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-xs after:transition-transform after:content-[''] peer-checked:bg-brand-700 peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 dark:bg-slate-700" />
               <span className="ml-3 text-sm font-medium">{settings.enabled ? 'Đang bật' : 'Đang tắt'}</span>
             </label>
           </div>
@@ -282,16 +282,16 @@ export function ChatbotSettingsPage() {
           </div>
 
           {/* STAGE 2: GENERATION / PRIMARY MODEL */}
-          <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-5 dark:border-blue-900/50 dark:bg-blue-950/20">
+          <div className="rounded-2xl border border-brand-200 bg-brand-50/50 p-5 dark:border-brand-900/50 dark:bg-brand-950/30">
             <div className="mb-3 flex items-start gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white">
                 <MessageSquare size={18} />
               </div>
               <div>
-                <h3 className="font-semibold text-blue-950 dark:text-blue-200">
+                <h3 className="font-semibold text-brand-950 dark:text-brand-200">
                   Bước 2: Model Chính (Tạo nội dung chat tư vấn người mua)
                 </h3>
-                <p className="mt-0.5 text-xs text-blue-800/80 dark:text-blue-300/80">
+                <p className="mt-0.5 text-xs text-brand-800/80 dark:text-brand-300/80">
                   Model này đọc prompt ban đầu + lập luận từ Model Thinking + Dữ liệu xe thực tế được trả về từ Tool Execution để tạo ra nội dung tư vấn chuẩn xác 100%, bọc trong các tag XML.
                 </p>
               </div>
@@ -340,7 +340,7 @@ export function ChatbotSettingsPage() {
             <button
               disabled={saving || !model || (!!fallbackProvider && !fallbackModel)}
               onClick={() => void save()}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-50"
             >
               <Sparkles size={16} />
               {saving ? 'Đang lưu cấu hình…' : 'Lưu cài đặt 2-Stage AI'}
@@ -352,7 +352,7 @@ export function ChatbotSettingsPage() {
       {status && (
         <div
           role="status"
-          className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm font-medium text-blue-900 shadow-sm dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200"
+          className="rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm font-medium text-brand-900 shadow-sm dark:border-brand-900 dark:bg-brand-950/60 dark:text-brand-200"
         >
           {status}
         </div>
