@@ -13,11 +13,11 @@ RevHub hiện là prototype thương mại điện tử xe máy, gồm trải ng
   - `data/` — dữ liệu mẫu xe, tài khoản và nhân viên.
   - `context/`, `hooks/`, `utils/` — state ứng dụng, tải dữ liệu bất đồng bộ, dịch thuật, định dạng và tính toán.
   - `types.ts` — kiểu dữ liệu dùng chung.
-- `docs/` — tài liệu hiện có: `BACKEND_INTEGRATION.md` (ranh giới tích hợp API), `STAFF_PORTAL_PROTOTYPE.md` (luồng Seller/Admin), `SELLER_ADMIN_UI_PROPOSAL.md` (đề xuất nghiệp vụ/giao diện), cùng đặc tả và kế hoạch trong `docs/superpowers/specs/` và `docs/superpowers/plans/`.
+- `docs/` — tài liệu nội bộ (không theo dõi trên Git).
 - `assets/` — tài nguyên giao diện.
 - `index.html` — trang HTML gốc; `vite.config.ts` — cấu hình Vite; `tsconfig.json` — cấu hình TypeScript.
 - `package.json`, `package-lock.json`, `bun.lock` — khai báo và khóa dependency cho npm/Bun; `.gitignore` — loại trừ file khỏi Git.
-- `README.md` — giới thiệu prototype, cách chạy và giới hạn hiện tại; `metadata.json` — metadata dự án.
+- `README.md` — giới thiệu prototype, cách chạy và giới hạn hiện tại.
 - `dist/` — bundle build sẵn; `node_modules/` — dependency đã cài. Đây là thư mục sinh ra/được cài đặt, không phải mã nguồn nghiệp vụ.
 
 ## 2. Kế hoạch database
