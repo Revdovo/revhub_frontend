@@ -19,6 +19,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 
@@ -61,6 +62,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
     event.preventDefault()
     setBusy(true)
     setError('')
+    setNotice('')
     setFieldErrors({})
 
     if (forgotPassword) {
@@ -70,8 +72,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
         return
       }
       try {
-        await authApi.requestPasswordReset(email)
-        setError(isEnglish ? 'If the account exists, a password reset link will be sent.' : 'Nếu tài khoản tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi qua email.')
+        await authApi.requestPasswordReset(email.trim())
+        setNotice(isEnglish ? 'If the account exists, a password reset link will be sent.' : 'Nếu tài khoản tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi qua email.')
       } catch {
         setError(isEnglish ? 'We could not send the request. Please try again.' : 'Chưa thể gửi yêu cầu. Vui lòng thử lại.')
       } finally { setBusy(false) }
@@ -99,20 +101,24 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
 
     try {
       if (register) {
-        const result = await authApi.signUp({ fullName, phone, email, password })
+        const result = await authApi.signUp({ fullName: fullName.trim(), phone: phone.trim(), email: email.trim(), password })
         if (!result.session) {
-          setError(isEnglish ? 'Check your email to confirm your account, then sign in.' : 'Hãy xác nhận email rồi đăng nhập.')
+          setNotice(isEnglish ? 'Check your email to confirm your account, then sign in.' : 'Hãy xác nhận email rồi đăng nhập.')
           return
         }
         await reloadCurrentUser()
       } else {
-        const result = await authApi.signIn({ email, password })
+        const result = await authApi.signIn({ email: email.trim(), password })
         acceptUser(result.user)
       }
       onClose()
     } catch (cause) {
       if (cause instanceof ApiError && Object.keys(cause.fields).length) {
         setFieldErrors({ ...cause.fields })
+      } else if (cause instanceof ApiError && cause.status === 401) {
+        setError(isEnglish ? 'Incorrect email or password.' : 'Email hoặc mật khẩu không đúng.')
+      } else if (cause instanceof Error && /failed to fetch|networkerror|load failed/i.test(cause.message)) {
+        setError(isEnglish ? 'Unable to reach server. Check your connection and try again.' : 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.')
       } else {
         setError(cause instanceof Error ? cause.message : (isEnglish ? 'Unable to sign in.' : 'Không thể đăng nhập.'))
       }
@@ -124,6 +130,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
   const setAuthMode = (nextRegister: boolean) => {
     setRegister(nextRegister)
     setError('')
+    setNotice('')
     setFieldErrors({})
   }
 
@@ -150,11 +157,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
               {isEnglish ? 'Secure account' : 'Tài khoản bảo mật'}
             </span>
             <h2 id="login-title" className="mt-3 text-xl font-bold">
-              {register ? (isEnglish ? 'Create your account' : 'Tạo tài khoản') : (isEnglish ? 'Sign in to RevHub' : 'Đăng nhập RevHub')}
+              {forgotPassword ? (isEnglish ? 'Reset password' : 'Đặt lại mật khẩu') : register ? (isEnglish ? 'Create your account' : 'Tạo tài khoản') : (isEnglish ? 'Sign in to RevHub' : 'Đăng nhập RevHub')}
             </h2>
-            <p className="mt-1 max-w-sm text-sm leading-relaxed text-slate-500">
-              {isEnglish ? 'Your role and access are verified by RevHub.' : 'Vai trò và quyền truy cập được RevHub xác thực.'}
-            </p>
           </div>
           <button
             type="button"
@@ -290,7 +294,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
           )}
 
           <div className="flex min-h-8 items-start" aria-live="polite">
-            {formMessage && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{formMessage}</p>}
+            {notice ? (
+              <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>
+            ) : formMessage ? (
+              <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{formMessage}</p>
+            ) : null}
           </div>
 
           <button
@@ -302,13 +310,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onClose }) => {
           </button>
 
           {!register && !forgotPassword && (
-            <button type="button" onClick={() => { setForgotPassword(true); setError('') }} className="w-full py-1 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
+            <button type="button" onClick={() => { setForgotPassword(true); setError(''); setNotice('') }} className="w-full py-1 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
               {isEnglish ? 'Forgot password?' : 'Quên mật khẩu?'}
             </button>
           )}
           <button
             type="button"
-            onClick={() => { if (forgotPassword) { setForgotPassword(false); setError('') } else toggleAuthMode() }}
+            onClick={() => { if (forgotPassword) { setForgotPassword(false); setError(''); setNotice('') } else toggleAuthMode() }}
             className="w-full py-2 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300"
           >
             {forgotPassword ? (isEnglish ? 'Back to sign in' : 'Quay lại đăng nhập') : register ? (isEnglish ? 'Already have an account? Sign in' : 'Đã có tài khoản? Đăng nhập') : (isEnglish ? 'Create an account' : 'Tạo tài khoản mới')}

@@ -5,15 +5,17 @@ import { useApp } from '../../../../context/AppContext';
 import { useStaffServices } from '../../../../services/staff/useStaffServices';
 import type { InventoryHold } from '../../../../types';
 import { formatDateTime, formatVehicleColor } from '../../../../utils/formatters';
+import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 
 const PANEL = 'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
-const DEPOSIT_AMOUNT = 2_000_000;
 
 const getErrorMessage = (error: unknown, en: boolean) => {
   const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
+  const raw = error instanceof Error ? error.message.trim() : '';
+  if (raw && !/^Request failed \(\d+\)$/i.test(raw)) return raw;
   if (code === 'CONFLICT') return en ? 'This hold has expired or changed. Reload the latest status.' : 'Phiên giữ đã hết hạn hoặc thay đổi. Hãy tải lại trạng thái mới nhất.';
   if (code === 'FORBIDDEN') return en ? 'You are not allowed to manage this hold.' : 'Bạn không có quyền thao tác phiên giữ này.';
-  return error instanceof Error ? error.message : (en ? 'Unable to load this hold.' : 'Không thể tải phiên giữ xe.');
+  return en ? 'Unable to load this hold.' : 'Không thể tải phiên giữ xe.';
 };
 
 const formatCountdown = (milliseconds: number) => {
@@ -26,7 +28,7 @@ const formatCountdown = (milliseconds: number) => {
 
 export const HoldPaymentPage = () => {
   const { holdId = '' } = useParams();
-  const { language, currentUser, role } = useApp();
+  const { language, currentUser, role, systemConfig } = useApp();
   const en = language === 'en';
   const services = useStaffServices();
   const navigate = useNavigate();
@@ -38,6 +40,8 @@ export const HoldPaymentPage = () => {
   const [message, setMessage] = useState('');
   const [province, setProvince] = useState('TP. Hồ Chí Minh');
   const [paperworkPackage, setPaperworkPackage] = useState<'SELF' | 'FULL'>('FULL');
+  const [identityNumber, setIdentityNumber] = useState('');
+  const [confirmRelease, setConfirmRelease] = useState(false);
   const expiryRefreshStarted = useRef(false);
 
   const load = useCallback(async () => {
@@ -95,8 +99,10 @@ export const HoldPaymentPage = () => {
     setError('');
     try {
       await services.holds.release(hold.id);
+      setConfirmRelease(false);
       navigate('/staff/seller/inventory', { replace: true });
     } catch (cause) {
+      setConfirmRelease(false);
       setError(getErrorMessage(cause, en));
       await load();
     } finally {
@@ -105,11 +111,20 @@ export const HoldPaymentPage = () => {
   };
 
   const convertToOrder = async () => {
-    if (!hold || !isActive || working) return;
+    if (!hold || !isActive || working || !province.trim()) return;
+    const trimmedId = identityNumber.trim();
+    if (trimmedId && !/^\d{9}(\d{3})?$/.test(trimmedId)) {
+      setError(en ? 'ID number must be 9 or 12 digits.' : 'Số CCCD phải gồm 9 hoặc 12 chữ số.');
+      return;
+    }
     setWorking(true);
     setError('');
     try {
-      const created = await services.holds.convertToOrder(hold.id, { province, paperworkPackage });
+      const created = await services.holds.convertToOrder(hold.id, {
+        province: province.trim(),
+        paperworkPackage,
+        ...(trimmedId ? { identityNumber: trimmedId } : {}),
+      });
       const target = role === 'ADMIN' ? `/staff/admin/orders/${created.id}` : `/staff/seller/orders/${created.id}`;
       navigate(target, { replace: true });
     } catch (cause) {
@@ -122,7 +137,7 @@ export const HoldPaymentPage = () => {
 
   const sharePaymentInfo = async () => {
     if (!hold) return;
-    const formattedDeposit = new Intl.NumberFormat(en ? 'en-US' : 'vi-VN').format(hold.depositAmount ?? DEPOSIT_AMOUNT);
+    const formattedDeposit = new Intl.NumberFormat(en ? 'en-US' : 'vi-VN').format(hold.depositAmount ?? systemConfig.minDepositAmount);
     const text = en
       ? `RevHub Showroom Hold: ${hold.vehicleModel || 'motorcycle'} (VIN: ${hold.vinNumber || 'pending'}). Expected deposit at showroom counter: ${formattedDeposit} VND. Hold expires: ${new Date(hold.expiresAt).toLocaleString('en-US')}.`
       : `Phiếu giữ xe tại Showroom RevHub: ${hold.vehicleModel || 'xe máy'} (VIN: ${hold.vinNumber || 'chưa có'}). Tiền cọc tại quầy: ${formattedDeposit} ₫. Hạn giữ xe: ${new Date(hold.expiresAt).toLocaleString('vi-VN')}.`;
@@ -141,7 +156,7 @@ export const HoldPaymentPage = () => {
   if (loading && !hold) return <main className="mx-auto max-w-6xl px-4 py-8"><div className={`${PANEL} h-80 animate-pulse bg-slate-100 dark:bg-slate-800`} /></main>;
   if (!hold) return <main className="mx-auto max-w-3xl px-4 py-8"><div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{error}<div><Link className="mt-3 inline-block font-semibold underline" to="/staff/seller/inventory">{en ? 'Back to vehicle lookup' : 'Quay lại tra cứu xe'}</Link></div></div></main>;
 
-  const depositAmount = hold.depositAmount ?? DEPOSIT_AMOUNT;
+  const depositAmount = hold.depositAmount ?? systemConfig.minDepositAmount;
   const model = hold.vehicleModel || (en ? 'Motorcycle' : 'Xe máy');
   const customer = hold.customerName || (en ? 'Customer name unavailable' : 'Chưa có tên khách');
 
@@ -177,8 +192,8 @@ export const HoldPaymentPage = () => {
             <h2 className="text-xs font-bold uppercase tracking-wider text-blue-700">{en ? 'Progress' : 'Tiến trình'}</h2>
             <ol className="mt-3 space-y-3 text-sm">
               <li className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300"><span className="grid size-5 place-items-center rounded-full bg-emerald-100"><Check className="size-3.5" /></span>{en ? 'Vehicle held (Reserved)' : 'Đã giữ xe (Reserved)'}</li>
-              <li className={`flex items-center gap-2 ${isActive ? 'font-semibold text-blue-800 dark:text-blue-200' : expired ? 'text-rose-700 dark:text-rose-300' : depositReceived ? 'text-emerald-800 dark:text-emerald-300' : 'text-slate-500'}`}><span className={`grid size-5 place-items-center rounded-full border ${isActive ? 'border-blue-600' : expired ? 'border-rose-500' : depositReceived ? 'border-emerald-600' : 'border-slate-300'}`}>{expired ? <CircleAlert className="size-3.5" /> : isActive ? <span className="size-2 rounded-full bg-blue-600" /> : depositReceived ? <Check className="size-3.5" /> : null}</span>{expired ? (en ? 'Hold expired before deposit' : 'Hết hạn khi chưa nhận cọc') : depositReceived ? (en ? 'Deposit received' : 'Đã nhận cọc') : (en ? 'Waiting for customer deposit' : 'Chờ khách thanh toán cọc')}</li>
-              <li className={`flex items-center gap-2 ${depositReceived ? 'font-semibold text-blue-800 dark:text-blue-200' : 'text-slate-400'}`}><span className={`grid size-5 place-items-center rounded-full border ${depositReceived ? 'border-blue-600' : 'border-slate-300'}`}>{depositReceived ? <span className="size-2 rounded-full bg-blue-600" /> : null}</span>{en ? 'Create customer order' : 'Tạo đơn hàng cho khách'}</li>
+              <li className={`flex items-center gap-2 ${isActive ? 'font-semibold text-blue-800 dark:text-blue-200' : expired ? 'text-rose-700 dark:text-rose-300' : depositReceived ? 'text-emerald-800 dark:text-emerald-300' : 'text-slate-500'}`}><span className={`grid size-5 place-items-center rounded-full border ${isActive ? 'border-blue-600' : expired ? 'border-rose-500' : depositReceived ? 'border-emerald-600' : 'border-slate-300'}`}>{expired ? <CircleAlert className="size-3.5" /> : depositReceived ? <Check className="size-3.5" /> : <span className="text-[11px] font-bold">2</span>}</span>{expired ? (en ? 'Hold expired before deposit' : 'Hết hạn khi chưa nhận cọc') : depositReceived ? (en ? 'Deposit received' : 'Đã nhận cọc') : (en ? 'Waiting for customer deposit' : 'Chờ khách thanh toán cọc')}</li>
+              <li className={`flex items-center gap-2 ${depositReceived ? 'font-semibold text-blue-800 dark:text-blue-200' : 'text-slate-400'}`}><span className={`grid size-5 place-items-center rounded-full border ${depositReceived ? 'border-blue-600' : 'border-slate-300'}`}>{depositReceived ? <span className="text-[11px] font-bold">3</span> : <span className="text-[11px] font-medium">3</span>}</span>{en ? 'Create customer order' : 'Tạo đơn hàng cho khách'}</li>
             </ol>
           </section>
         </section>
@@ -192,7 +207,7 @@ export const HoldPaymentPage = () => {
               <p className="text-xs font-semibold text-blue-900 dark:text-blue-200">{en ? 'Confirm counter deposit & create order' : 'Xác nhận đã thu cọc & chuyển thành đơn'}</p>
               <label className="block text-xs text-slate-600 dark:text-slate-300">
                 {en ? 'Registration province' : 'Tỉnh/thành đăng ký'}
-                <input value={province} onChange={(e) => setProvince(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900" />
+                <input value={province} maxLength={80} onChange={(e) => setProvince(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900" />
               </label>
               <label className="block text-xs text-slate-600 dark:text-slate-300">
                 {en ? 'Paperwork package' : 'Gói giấy tờ'}
@@ -201,7 +216,18 @@ export const HoldPaymentPage = () => {
                   <option value="SELF">{en ? 'Self-managed' : 'Tự làm giấy tờ'}</option>
                 </select>
               </label>
-              <button disabled={working} onClick={() => void convertToOrder()} className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-45">
+              <label className="block text-xs text-slate-600 dark:text-slate-300">
+                {en ? 'ID / CCCD (optional)' : 'Số CCCD (tùy chọn)'}
+                <input
+                  value={identityNumber}
+                  maxLength={12}
+                  inputMode="numeric"
+                  placeholder={en ? '9 or 12 digits' : '9 hoặc 12 số'}
+                  onChange={(e) => setIdentityNumber(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </label>
+              <button disabled={working || !province.trim()} onClick={() => void convertToOrder()} className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-45">
                 {working && <LoaderCircle className="size-3.5 animate-spin" />}
                 {en ? 'Confirm deposit & create order' : 'Xác nhận cọc & tạo đơn hàng'}
               </button>
@@ -215,11 +241,23 @@ export const HoldPaymentPage = () => {
             ) : (
               <Link to="/staff/seller/today" className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-blue-300 px-2 text-center text-xs font-semibold text-blue-800 dark:border-blue-900 dark:text-blue-200">{en ? 'Request extension' : 'Xin duyệt gia hạn'}</Link>
             )}
-            <button disabled={!isActive || working} onClick={() => void release()} className="min-h-10 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 disabled:opacity-40 dark:border-rose-900 dark:text-rose-300">{en ? 'Release vehicle' : 'Nhả xe'}</button>
+            <button disabled={!isActive || working} onClick={() => setConfirmRelease(true)} className="min-h-10 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 disabled:opacity-40 dark:border-rose-900 dark:text-rose-300">{en ? 'Release vehicle' : 'Nhả xe'}</button>
           </div>
           {loading && hold && <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500"><LoaderCircle className="size-3.5 animate-spin" />{en ? 'Refreshing hold status…' : 'Đang cập nhật trạng thái phiên giữ…'}</p>}
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={confirmRelease}
+        title={en ? 'Release held vehicle?' : 'Nhả xe đang giữ?'}
+        description={en ? 'This ends the customer hold immediately and returns the VIN to Available stock.' : 'Thao tác này kết thúc phiên giữ xe ngay và trả VIN về trạng thái Có sẵn.'}
+        confirmLabel={en ? 'Release vehicle' : 'Nhả xe'}
+        cancelLabel={en ? 'Keep hold' : 'Giữ lại'}
+        danger
+        busy={working}
+        onConfirm={() => void release()}
+        onCancel={() => setConfirmRelease(false)}
+      />
     </main>
   );
 };

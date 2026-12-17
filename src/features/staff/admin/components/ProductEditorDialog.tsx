@@ -8,12 +8,16 @@ export const ProductEditorDialog = ({
   onClose,
   onSave,
   onUpload,
+  onDeleteImage,
+  onMediaChange,
 }: {
   model: MotorbikeModel;
   language: 'vi' | 'en';
   onClose: () => void;
   onSave: (patch: ProductPatch) => Promise<void>;
   onUpload: (files: File[]) => Promise<ProductImageUploadResult>;
+  onDeleteImage?: (imageId: string) => Promise<void>;
+  onMediaChange?: () => void | Promise<void>;
 }) => {
   const en = language === 'en';
   const [name, setName] = useState(model.name);
@@ -58,10 +62,15 @@ export const ProductEditorDialog = ({
   };
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [gallery, setGallery] = useState(() => (model.images?.length ? model.images : model.image ? [model.image] : []));
+  const [galleryItems, setGalleryItems] = useState<Array<{ id?: string; url: string }>>(() =>
+    model.imageItems?.length
+      ? model.imageItems
+      : (model.images?.length ? model.images : model.image ? [model.image] : []).map((url) => ({ url }))
+  );
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [deletingImageId, setDeletingImageId] = useState('');
   const [imageError, setImageError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -70,10 +79,10 @@ export const ProductEditorDialog = ({
   const updateSelectedFiles = (input: HTMLInputElement) => {
     const files = Array.from(input.files ?? []);
     setImageError('');
-    if (files.length > 8) {
+    if (files.length > 6) {
       setSelectedFiles([]);
       setPreviewUrls([]);
-      setImageError(en ? 'Select no more than 8 images at a time.' : 'Mỗi lần chỉ chọn tối đa 8 ảnh.');
+      setImageError(en ? 'Select no more than 6 images at a time.' : 'Mỗi lần chỉ chọn tối đa 6 ảnh.');
       input.value = '';
       return;
     }
@@ -84,10 +93,10 @@ export const ProductEditorDialog = ({
       input.value = '';
       return;
     }
-    if (files.some((file) => file.size > 10 * 1024 * 1024)) {
+    if (files.some((file) => file.size > 5 * 1024 * 1024)) {
       setSelectedFiles([]);
       setPreviewUrls([]);
-      setImageError(en ? 'Each image must be 10 MB or smaller.' : 'Mỗi ảnh phải có dung lượng tối đa 10 MB.');
+      setImageError(en ? 'Each image must be 5 MB or smaller.' : 'Mỗi ảnh phải có dung lượng tối đa 5 MB.');
       input.value = '';
       return;
     }
@@ -106,11 +115,12 @@ export const ProductEditorDialog = ({
       const result = await onUpload(selectedFiles);
       const uploadedImages = [...result.images]
         .sort((left, right) => left.sortOrder - right.sortOrder)
-        .map((image) => image.url);
-      setGallery((current) => [...current, ...uploadedImages]);
+        .map((image) => ({ id: image.id, url: image.url }));
+      setGalleryItems((current) => [...current, ...uploadedImages]);
       setSelectedFiles([]);
       setPreviewUrls([]);
       if (fileInput.current) fileInput.current.value = '';
+      await onMediaChange?.();
     } catch (cause) {
       const message =
         cause instanceof Error
@@ -126,6 +136,29 @@ export const ProductEditorDialog = ({
     }
   };
 
+  const deleteExistingImage = async (imageId: string) => {
+    if (!onDeleteImage || deletingImageId) return;
+    setImageError('');
+    setDeletingImageId(imageId);
+    try {
+      await onDeleteImage(imageId);
+      setGalleryItems((current) => current.filter((item) => item.id !== imageId));
+      await onMediaChange?.();
+    } catch (cause) {
+      const message =
+        cause instanceof Error
+          ? cause.message
+          : cause && typeof cause === 'object' && 'message' in cause
+            ? String(cause.message)
+            : en
+              ? 'Could not delete this image.'
+              : 'Không thể xóa ảnh này.';
+      setImageError(message);
+    } finally {
+      setDeletingImageId('');
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[80] grid place-items-end bg-slate-950/55 p-0 sm:place-items-center sm:p-4">
       <form
@@ -136,11 +169,9 @@ export const ProductEditorDialog = ({
           event.preventDefault();
           setError('');
 
-          let specs: MotorbikeModel['specs'];
-          try {
-            specs = JSON.parse(specText) as MotorbikeModel['specs'];
-          } catch {
-            setError(en ? 'Specifications must be valid JSON.' : 'Thông số xe phải là JSON hợp lệ.');
+          const specs = parseSpecObject(specText) as MotorbikeModel['specs'] | null;
+          if (!specs) {
+            setError(en ? 'Specifications must be a valid JSON object.' : 'Thông số xe phải là một JSON object hợp lệ.');
             return;
           }
 
@@ -162,6 +193,16 @@ export const ProductEditorDialog = ({
               specs,
               isActive,
             });
+          } catch (cause) {
+            const message =
+              cause instanceof Error
+                ? cause.message
+                : cause && typeof cause === 'object' && 'message' in cause
+                  ? String(cause.message)
+                  : en
+                    ? 'Could not save product changes.'
+                    : 'Không thể lưu thay đổi sản phẩm.';
+            setError(message);
           } finally {
             setSaving(false);
           }
@@ -202,15 +243,27 @@ export const ProductEditorDialog = ({
           <h3 id="product-gallery-title" className="text-sm font-semibold">
             {en ? 'Product gallery' : 'Thư viện ảnh sản phẩm'}
           </h3>
-          {gallery.length ? (
+          {galleryItems.length ? (
             <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {gallery.map((url, index) => (
-                <img
-                  key={`${url}-${index}`}
-                  src={url}
-                  alt={en ? `Product image ${index + 1}` : `Ảnh sản phẩm ${index + 1}`}
-                  className="aspect-square w-full rounded-xl border border-slate-200 object-cover dark:border-slate-700"
-                />
+              {galleryItems.map((item, index) => (
+                <div key={item.id ?? `${item.url}-${index}`} className="group relative">
+                  <img
+                    src={item.url}
+                    alt={en ? `Product image ${index + 1}` : `Ảnh sản phẩm ${index + 1}`}
+                    className="aspect-square w-full rounded-xl border border-slate-200 object-cover dark:border-slate-700"
+                  />
+                  {onDeleteImage && item.id && (
+                    <button
+                      type="button"
+                      disabled={uploading || Boolean(deletingImageId)}
+                      onClick={() => void deleteExistingImage(item.id!)}
+                      aria-label={en ? `Delete image ${index + 1}` : `Xóa ảnh ${index + 1}`}
+                      className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-slate-950/75 text-xs font-bold text-white shadow hover:bg-rose-600 disabled:opacity-50"
+                    >
+                      {deletingImageId === item.id ? '…' : '×'}
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           ) : (
@@ -232,8 +285,8 @@ export const ProductEditorDialog = ({
           </label>
           <p className="mt-1 text-xs text-slate-500">
             {en
-              ? 'JPEG, PNG, or WebP · up to 8 images per upload · 10 MB each'
-              : 'JPEG, PNG hoặc WebP · tối đa 8 ảnh mỗi lần · 10 MB mỗi ảnh'}
+              ? 'JPEG, PNG, or WebP · up to 6 images per upload · 5 MB each'
+              : 'JPEG, PNG hoặc WebP · tối đa 6 ảnh mỗi lần · 5 MB mỗi ảnh'}
           </p>
           {previewUrls.length > 0 && (
             <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -328,10 +381,34 @@ export const ProductEditorDialog = ({
                   value={ergonomics.frontSeatWidthMm != null ? String(ergonomics.frontSeatWidthMm) : ''}
                   onChange={(v) => updateErgonomicsField('frontSeatWidthMm', v, true)}
                 />
+                <label className="text-sm font-medium">
+                  {en ? 'Measurement source type' : 'Loại nguồn đo'}
+                  <select
+                    value={typeof ergonomics.measurementSourceType === 'string' ? ergonomics.measurementSourceType : ''}
+                    onChange={(event) => updateErgonomicsField('measurementSourceType', event.target.value)}
+                    className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    <option value="">{en ? '— Not set —' : '— Chưa chọn —'}</option>
+                    <option value="MANUFACTURER">{en ? 'Manufacturer specification' : 'Hãng sản xuất (MANUFACTURER)'}</option>
+                    <option value="INDEPENDENT">{en ? 'Independent test source' : 'Nguồn độc lập (INDEPENDENT)'}</option>
+                    <option value="INTERNAL">{en ? 'Showroom measurement' : 'Đo thực tế tại showroom (INTERNAL)'}</option>
+                  </select>
+                </label>
+                <Field
+                  label={en ? 'Measurement checked date' : 'Ngày kiểm tra đo đạc'}
+                  type="date"
+                  value={typeof ergonomics.measurementCheckedAt === 'string' ? ergonomics.measurementCheckedAt.slice(0, 10) : ''}
+                  onChange={(v) => updateErgonomicsField('measurementCheckedAt', v)}
+                />
                 <Field
                   label={en ? 'Measurement source name' : 'Tên nguồn đo'}
                   value={typeof ergonomics.measurementSourceName === 'string' ? ergonomics.measurementSourceName : ''}
                   onChange={(v) => updateErgonomicsField('measurementSourceName', v)}
+                />
+                <Field
+                  label={en ? 'Measurement method' : 'Phương pháp đo'}
+                  value={typeof ergonomics.measurementMethod === 'string' ? ergonomics.measurementMethod : ''}
+                  onChange={(v) => updateErgonomicsField('measurementMethod', v)}
                 />
                 <Field
                   label={en ? 'Measurement source URL' : 'URL nguồn đo'}

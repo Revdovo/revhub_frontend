@@ -10,13 +10,23 @@ import {
   ShieldCheck,
   FileText,
   Gauge,
+  ExternalLink,
 } from 'lucide-react';
 
 import { useApp } from '../../../context/AppContext';
 import { useCustomerServices } from '../../../services/customer/useCustomerServices';
 import { useAsyncResource } from '../../../hooks/useAsyncResource';
 import { formatVnd, formatVehicleColor } from '../../../utils/formatters';
-import { calculateOnTheRoadPrice } from '../../../utils/calc';
+import { calculateOnTheRoadPrice, isHighRegistrationFeeArea } from '../../../utils/calc';
+import {
+  extractDimensionsSpec,
+  extractFuelTankSpec,
+  extractGroundClearanceSpec,
+  extractSeatHeightSpec,
+  extractVerifiedSource,
+  extractWeightSpec,
+  extractWheelbaseSpec,
+} from '../../../utils/vehicleSpecs';
 import { MotorbikeCard } from './MotorbikeCard';
 import type { MotorbikeModel, VehicleReview } from '../../../types';
 import { ImageWithFallback } from '../../../components/ui/ImageWithFallback';
@@ -37,6 +47,8 @@ export const MotorbikeDetailPage = () => {
 
   const [selectedVariantId, setSelectedVariantId] = useState('');
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [province, setProvince] = useState('TP. Hồ Chí Minh');
+  const [paperworkPackage, setPaperworkPackage] = useState<'FULL' | 'SELF'>('FULL');
   const [added, setAdded] = useState(false);
   const [error, setError] = useState('');
 
@@ -68,6 +80,11 @@ export const MotorbikeDetailPage = () => {
   useEffect(() => {
     setSelectedVariantId(availableVariants.length === 1 ? availableVariants[0].id : '');
   }, [modelId, model?.variants]);
+
+  useEffect(() => {
+    setAdded(false);
+    setError('');
+  }, [selectedVariantId]);
 
   // Early Return States
   if (resource.status === 'loading') {
@@ -117,7 +134,8 @@ export const MotorbikeDetailPage = () => {
       ? (model as unknown as { images: string[] }).images
       : [model.image];
 
-  const price = calculateOnTheRoadPrice(model.basePrice, 'TP. Hồ Chí Minh', 'FULL');
+  const price = calculateOnTheRoadPrice(model.basePrice, province, paperworkPackage);
+  const isMajorCity = isHighRegistrationFeeArea(province);
   const name = en ? model.nameEn ?? model.name : model.name;
 
   const reviews = (reviewResource.data ?? [])
@@ -128,32 +146,84 @@ export const MotorbikeDetailPage = () => {
     .filter((item) => item.id !== model.id && item.category === model.category)
     .slice(0, 4);
 
-  const missingSpec = en ? 'Not updated' : 'Chưa cập nhật';
-  const specList: [string, string][] = [
-    [en ? 'Engine Displacement' : 'Dung tích xi-lanh', model.specs.engineCc == null ? missingSpec : `${model.specs.engineCc} cc`],
-    [en ? 'Curb Weight' : 'Khối lượng bản thân', model.specs.curbWeightOptionsKg?.length ? model.specs.curbWeightOptionsKg.map((option) => `${option.variant}: ${option.kg} kg`).join('; ') : (model.specs.curbWeightKg ?? model.specs.wetWeightKg) == null ? missingSpec : `${model.specs.curbWeightKg ?? model.specs.wetWeightKg} kg`],
-    [en ? 'Dimensions (L × W × H)' : 'Dài × Rộng × Cao', model.specs.dimensionOptionsMm?.length ? model.specs.dimensionOptionsMm.map((option) => `${option.variant}: ${option.lengthMm} × ${option.widthMm} × ${option.heightMm} mm`).join('; ') : model.specs.lengthMm != null && model.specs.widthMm != null && model.specs.heightMm != null ? `${model.specs.lengthMm} × ${model.specs.widthMm} × ${model.specs.heightMm} mm` : missingSpec],
-    [en ? 'Wheelbase' : 'Khoảng cách trục bánh xe', model.specs.wheelbaseMm == null ? missingSpec : `${model.specs.wheelbaseMm} mm`],
-    [en ? 'Seat Height' : 'Độ cao yên', model.specs.seatHeightOptionsMm?.length ? model.specs.seatHeightOptionsMm.map((option) => `${option.variant}: ${option.mm} mm`).join('; ') : model.specs.seatHeightMm == null ? missingSpec : `${model.specs.seatHeightMm} mm`],
-    [en ? 'Ground Clearance' : 'Khoảng sáng gầm xe', model.specs.groundClearanceMm == null ? missingSpec : `${model.specs.groundClearanceMm} mm`],
-    [en ? 'Fuel Tank' : 'Dung tích bình xăng', model.specs.fuelTankL == null ? missingSpec : `${model.specs.fuelTankL} L`],
-    [en ? 'Front Tire' : 'Lốp trước', model.specs.frontTire || missingSpec],
-    [en ? 'Rear Tire' : 'Lốp sau', model.specs.rearTire || missingSpec],
-    [en ? 'Fuel Consumption' : 'Mức tiêu thụ', model.specs.fuelConsumptionL100km == null ? missingSpec : `${model.specs.fuelConsumptionL100km} L/100km`],
+  const weightSpec = extractWeightSpec(model.specs, language);
+  const dimensionsSpec = extractDimensionsSpec(model.specs);
+  const wheelbaseSpec = extractWheelbaseSpec(model.specs);
+  const seatHeightSpec = extractSeatHeightSpec(model.specs);
+  const groundClearanceSpec = extractGroundClearanceSpec(model.specs);
+  const fuelTankSpec = extractFuelTankSpec(model.specs, model.category);
+  const verifiedSource = extractVerifiedSource(model.specs);
+
+  const rawSpecGroups: Array<{ title: string; items: Array<[string, string | null | undefined]> }> = [
+    {
+      title: en ? 'Chassis & Dimensions' : 'Khung gầm & Kích thước',
+      items: [
+        [en ? 'Curb / Body Weight' : 'Khối lượng bản thân', weightSpec?.label],
+        [en ? 'Dimensions (L × W × H)' : 'Dài × Rộng × Cao', dimensionsSpec],
+        [en ? 'Wheelbase' : 'Khoảng cách trục bánh xe', wheelbaseSpec?.label],
+        [en ? 'Seat Height' : 'Độ cao yên', seatHeightSpec?.label],
+        [en ? 'Ground Clearance' : 'Khoảng sáng gầm xe', groundClearanceSpec?.label],
+        [en ? 'Front Tire' : 'Lốp trước', model.specs?.frontTire?.trim()],
+        [en ? 'Rear Tire' : 'Lốp sau', model.specs?.rearTire?.trim()],
+      ],
+    },
+    {
+      title: en ? 'Engine & Fuel' : 'Động cơ & Nhiên liệu',
+      items: [
+        [en ? 'Engine Displacement' : 'Dung tích xi-lanh', model.specs?.engineCc != null ? `${model.specs.engineCc} cc` : null],
+        [en ? 'Max Power' : 'Công suất tối đa', model.specs?.maxPower?.trim()],
+        [
+          en ? 'Fuel Consumption' : 'Mức tiêu thụ nhiên liệu',
+          model.specs?.fuelConsumptionL100km != null ? `${model.specs.fuelConsumptionL100km} L/100km` : null,
+        ],
+        [en ? 'Fuel Tank' : 'Dung tích bình xăng', fuelTankSpec?.label],
+      ],
+    },
+    {
+      title: en ? 'Safety & Convenience' : 'Tiện ích & An toàn',
+      items: [
+        [en ? 'Brake System' : 'Hệ thống phanh', model.specs?.brakeType?.trim()],
+        [en ? 'Under-seat Storage' : 'Dung tích cốp', model.specs?.trunkVolumeL != null ? `${model.specs.trunkVolumeL} L` : null],
+      ],
+    },
   ];
+
+  const specGroups: Array<{ title: string; items: [string, string][] }> = rawSpecGroups
+    .map((group) => ({
+      title: group.title,
+      items: group.items.filter((entry): entry is [string, string] => Boolean(entry[1])),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const priceBreakdown = [
     [en ? 'Listed price' : 'Giá niêm yết', price.basePrice],
-    [en ? 'Registration tax (5%)' : 'Lệ phí trước bạ (5%)', price.registrationFee],
+    [en ? `Registration tax (${isMajorCity ? '5%' : '2%'})` : `Lệ phí trước bạ (${isMajorCity ? '5%' : '2%'})`, price.registrationFee],
     [en ? 'License plate fee' : 'Lệ phí cấp biển số', price.licensePlateFee],
     [en ? 'Compulsory insurance' : 'Bảo hiểm TNDS bắt buộc', price.insuranceFee],
-    [en ? 'Registration service' : 'Phí dịch vụ trọn gói', price.serviceFee],
+    [
+      paperworkPackage === 'FULL'
+        ? (en ? 'Registration service (Full)' : 'Phí dịch vụ trọn gói')
+        : (en ? 'Registration service (Self-managed)' : 'Phí dịch vụ (Tự làm giấy tờ)'),
+      price.serviceFee,
+    ],
   ];
 
   // Actions
   const addToCart = async () => {
     setError('');
     if (!selectedVariant) return;
+    if (!currentUser) {
+      setActiveModal('login');
+      return;
+    }
+    if (currentUser.role !== 'CUST') {
+      setError(
+        en
+          ? 'Please use a customer account to add vehicles to the cart.'
+          : 'Vui lòng dùng tài khoản khách hàng để thêm xe vào giỏ.'
+      );
+      return;
+    }
     try {
       await services.cart.upsert({ modelId: model.id, variantId: selectedVariant.id, color: selectedVariant.color });
       setAdded(true);
@@ -278,13 +348,14 @@ export const MotorbikeDetailPage = () => {
           </div>
 
           {/* Availability badge */}
-          <div className="mt-4 flex items-center gap-2">
+          <div className="mt-4">
             <span
-              className={`inline-block size-2.5 rounded-full ${
-                model.stockAvailable > 0 ? 'bg-emerald-500' : 'bg-rose-500'
+              className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+                model.stockAvailable > 0
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
               }`}
-            />
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            >
               {en
                 ? model.stockAvailable > 0
                   ? `In stock (${model.stockAvailable} units)`
@@ -383,16 +454,61 @@ export const MotorbikeDetailPage = () => {
               <Gauge className="size-5 text-brand-700 dark:text-brand-300" />
               {en ? 'Key Specifications' : 'Thông số kỹ thuật'}
             </h2>
-            <div className="grid grid-cols-2 gap-3">
-              {specList.map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/60">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
-                  <p className="mt-1 text-base font-bold text-slate-800 dark:text-slate-100">
-                    {value.includes('undefined') ? '—' : value}
-                  </p>
-                </div>
-              ))}
-            </div>
+            {specGroups.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+                {en
+                  ? 'Verified technical specifications for this model are being updated.'
+                  : 'Thông số kỹ thuật kiểm chứng của mẫu xe này đang được cập nhật.'}
+              </p>
+            ) : (
+              <div className="space-y-5">
+                {specGroups.map((group) => (
+                  <div key={group.title}>
+                    <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
+                      {group.title}
+                    </h3>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {group.items.map(([label, value]) => (
+                        <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800/60">
+                          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
+                          <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100 sm:text-base">
+                            {value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {verifiedSource && (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <span>
+                  {en ? 'Verified specification source:' : 'Nguồn thông số kiểm chứng:'}{' '}
+                  {verifiedSource.url ? (
+                    <a
+                      href={verifiedSource.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
+                    >
+                      {verifiedSource.name ?? verifiedSource.url}
+                      <ExternalLink className="size-3" />
+                    </a>
+                  ) : (
+                    <strong className="font-semibold text-slate-700 dark:text-slate-200">
+                      {verifiedSource.name}
+                    </strong>
+                  )}
+                </span>
+                {verifiedSource.checkedAt && (
+                  <span>
+                    {en ? `Updated: ${verifiedSource.checkedAt}` : `Đối chiếu: ${verifiedSource.checkedAt}`}
+                  </span>
+                )}
+              </div>
+            )}
           </section>
         </div>
 
@@ -406,11 +522,59 @@ export const MotorbikeDetailPage = () => {
                   {en ? 'Estimated on-road price' : 'Ước tính giá lăn bánh'}
                 </h2>
               </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {en
-                  ? 'Calculated for Ho Chi Minh City registration'
-                  : 'Áp dụng cho đăng ký lăn bánh tại TP. Hồ Chí Minh'}
-              </p>
+
+              <div className="mt-4 space-y-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {en ? 'Registration province / city' : 'Tỉnh / thành phố đăng ký'}
+                  <select
+                    aria-label={en ? 'Registration province / city' : 'Tỉnh / thành phố đăng ký'}
+                    value={province}
+                    onChange={(e) => setProvince(e.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh (Khu vực I - 5%)</option>
+                    <option value="Hà Nội">Hà Nội (Khu vực I - 5%)</option>
+                    <option value="Đà Nẵng">Đà Nẵng (Khu vực II - 5%)</option>
+                    <option value="Hải Phòng">Hải Phòng (Khu vực II - 5%)</option>
+                    <option value="Cần Thơ">Cần Thơ (Khu vực II - 5%)</option>
+                    <option value="Huế">Huế (Khu vực II - 5%)</option>
+                    <option value="Bình Dương">Bình Dương (Khu vực II - 2%)</option>
+                    <option value="Tỉnh/thành khác">
+                      {en ? 'Other provinces (2%)' : 'Tỉnh/thành khác (2%)'}
+                    </option>
+                  </select>
+                </label>
+
+                <div>
+                  <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {en ? 'Paperwork package' : 'Gói dịch vụ giấy tờ'}
+                  </span>
+                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaperworkPackage('FULL')}
+                      className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${
+                        paperworkPackage === 'FULL'
+                          ? 'border-brand-600 bg-brand-50 text-brand-800 dark:border-brand-400 dark:bg-brand-950/60 dark:text-brand-200'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                      }`}
+                    >
+                      {en ? 'Full service (1,500,000 ₫)' : 'Trọn gói (1.500.000 ₫)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaperworkPackage('SELF')}
+                      className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${
+                        paperworkPackage === 'SELF'
+                          ? 'border-brand-600 bg-brand-50 text-brand-800 dark:border-brand-400 dark:bg-brand-950/60 dark:text-brand-200'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                      }`}
+                    >
+                      {en ? 'Self-managed (0 ₫)' : 'Tự làm (0 ₫)'}
+                    </button>
+                  </div>
+                </div>
+              </div>
 
               <div className="mt-5 space-y-3.5 text-sm">
                 {priceBreakdown.map(([label, fee]) => (

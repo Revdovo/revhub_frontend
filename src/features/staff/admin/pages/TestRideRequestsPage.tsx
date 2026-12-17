@@ -3,6 +3,7 @@ import { Phone } from 'lucide-react';
 import { api } from '../../../../services/apiClient';
 import { useApp } from '../../../../context/AppContext';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
+import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 
 type RideStatus = 'PENDING' | 'CONTACTED' | 'CLOSED';
 
@@ -44,6 +45,7 @@ export function TestRideRequestsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [closeTarget, setCloseTarget] = useState<RideRequest | null>(null);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -76,8 +78,9 @@ export function TestRideRequestsPage() {
     try {
       await api(`/staff/test-ride-requests/${item.id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: next, note: notes[item.id] ?? item.staff_note ?? '' }),
+        body: JSON.stringify({ status: next, note: (notes[item.id] ?? item.staff_note ?? '').trim() }),
       });
+      setCloseTarget(null);
       await load();
     } catch (cause) {
       setError(
@@ -187,10 +190,11 @@ export function TestRideRequestsPage() {
             <textarea
               aria-label={en ? 'Staff note' : 'Ghi chú nhân viên'}
               maxLength={1000}
+              disabled={item.status === 'CLOSED' || busy}
               value={notes[item.id] ?? item.staff_note ?? ''}
               onChange={(e) => setNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
               placeholder={en ? 'Contact note' : 'Ghi chú liên hệ'}
-              className="mt-3 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-brand-900"
+              className="mt-3 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-50 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-brand-900 dark:disabled:bg-slate-800/60"
             />
 
             <div className="mt-3 flex flex-wrap gap-2">
@@ -208,7 +212,7 @@ export function TestRideRequestsPage() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void update(item, 'CLOSED')}
+                  onClick={() => setCloseTarget(item)}
                   className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   {en ? 'Close request' : 'Đóng yêu cầu'}
@@ -218,6 +222,26 @@ export function TestRideRequestsPage() {
           </article>
         ))}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(closeTarget)}
+        title={en ? 'Close this test ride request?' : 'Đóng yêu cầu lái thử này?'}
+        description={
+          closeTarget
+            ? en
+              ? `Close test ride request from ${closeTarget.contact_name} (${closeTarget.contact_phone}).`
+              : `Đóng yêu cầu lái thử của ${closeTarget.contact_name} (${closeTarget.contact_phone}).`
+            : ''
+        }
+        confirmLabel={en ? 'Close request' : 'Đóng yêu cầu'}
+        cancelLabel={en ? 'Cancel' : 'Quay lại'}
+        danger
+        busy={busy}
+        onConfirm={() => {
+          if (closeTarget) void update(closeTarget, 'CLOSED');
+        }}
+        onCancel={() => setCloseTarget(null)}
+      />
     </div>
   );
 }

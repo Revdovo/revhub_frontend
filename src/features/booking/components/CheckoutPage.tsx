@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useApp } from '../../../context/AppContext';
 import type { MotorbikeModel } from '../../../types';
@@ -7,11 +7,19 @@ import { useCustomerServices } from '../../../services/customer/useCustomerServi
 import { useAsyncResource } from '../../../hooks/useAsyncResource';
 import { formatVnd, formatVehicleColor } from '../../../utils/formatters';
 import { calculateOnTheRoadPrice } from '../../../utils/calc';
+import { VIETNAM_PROVINCES } from '../../../utils/provinces';
 import { ImageWithFallback } from '../../../components/ui/ImageWithFallback';
+
+const CHECKOUT_MAX_LENGTH: Record<'userName' | 'userPhone' | 'userCccd' | 'province', number> = {
+  userName: 120,
+  userPhone: 15,
+  userCccd: 12,
+  province: 80,
+};
 
 export const CheckoutPage = () => {
   const { modelId = '' } = useParams();
-  const { language } = useApp();
+  const { language, currentUser } = useApp();
   const en = language === 'en';
   const services = useCustomerServices();
   const navigate = useNavigate();
@@ -34,13 +42,22 @@ export const CheckoutPage = () => {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pickedVariantId, setPickedVariantId] = useState('');
   const [form, setForm] = useState({
-    userName: '',
-    userPhone: '',
+    userName: currentUser?.name ?? '',
+    userPhone: currentUser?.phone ?? '',
     userCccd: '',
     province: '',
     deliveryMethod: 'STORE' as const,
     paperworkPackage: 'FULL' as 'SELF' | 'FULL',
   });
+
+  useEffect(() => {
+    if (!currentUser) return;
+    setForm((prev) => ({
+      ...prev,
+      userName: prev.userName || currentUser.name || '',
+      userPhone: prev.userPhone || currentUser.phone || '',
+    }));
+  }, [currentUser?.id, currentUser?.name, currentUser?.phone]);
 
   const model = product.data;
   const depositAmount = checkoutConfig.data?.depositAmount ?? 0;
@@ -62,12 +79,12 @@ export const CheckoutPage = () => {
       return;
     }
 
-    if (
-      !form.userName.trim() ||
-      !form.userPhone.trim() ||
-      !form.userCccd.trim() ||
-      !form.province.trim()
-    ) {
+    const cleanName = form.userName.trim();
+    const cleanPhone = form.userPhone.replace(/[\s.-]/g, '').trim();
+    const cleanCccd = form.userCccd.trim();
+    const cleanProvince = form.province.trim();
+
+    if (!cleanName || !cleanPhone || !cleanCccd || !cleanProvince) {
       setError(
         en
           ? 'Complete all required fields.'
@@ -84,6 +101,10 @@ export const CheckoutPage = () => {
     try {
       const result = await services.checkout.submit({
         ...form,
+        userName: cleanName,
+        userPhone: cleanPhone,
+        userCccd: cleanCccd,
+        province: cleanProvince,
         deliveryMethod: 'STORE',
         modelId,
         variantId: selectedVariant.id,
@@ -98,7 +119,20 @@ export const CheckoutPage = () => {
     } catch (reason) {
       const failure = reason as Partial<ServiceFailure>;
       if (failure.code === 'VALIDATION' && failure.fieldErrors) {
-        setFieldErrors(failure.fieldErrors);
+        const mappedErrors: Record<string, string> = {};
+        if (failure.fieldErrors.userName || failure.fieldErrors.fullName) {
+          mappedErrors.userName = failure.fieldErrors.userName ?? failure.fieldErrors.fullName;
+        }
+        if (failure.fieldErrors.userPhone || failure.fieldErrors.phone) {
+          mappedErrors.userPhone = failure.fieldErrors.userPhone ?? failure.fieldErrors.phone;
+        }
+        if (failure.fieldErrors.userCccd || failure.fieldErrors.identityNumber) {
+          mappedErrors.userCccd = failure.fieldErrors.userCccd ?? failure.fieldErrors.identityNumber;
+        }
+        if (failure.fieldErrors.province) {
+          mappedErrors.province = failure.fieldErrors.province;
+        }
+        setFieldErrors(Object.keys(mappedErrors).length ? mappedErrors : failure.fieldErrors);
         setError(
           en
             ? 'Check the highlighted fields.'
@@ -114,11 +148,18 @@ export const CheckoutPage = () => {
             ? 'This vehicle is currently unavailable.'
             : 'Xe hiện không còn khả dụng.'
         );
-      } else {
+      } else if (/failed to fetch|networkerror|load failed/i.test(failure.message ?? '')) {
         setError(
           en
-            ? 'Could not submit your reservation. Please try again.'
-            : 'Chưa thể gửi yêu cầu đặt xe. Vui lòng thử lại.'
+            ? 'Network connection lost. Please check your connection and try again.'
+            : 'Mất kết nối mạng. Vui lòng kiểm tra kết nối và thử lại.'
+        );
+      } else {
+        setError(
+          failure.message?.trim() ||
+            (en
+              ? 'Could not submit your reservation. Please try again.'
+              : 'Chưa thể gửi yêu cầu đặt xe. Vui lòng thử lại.')
         );
       }
     } finally {
@@ -185,11 +226,18 @@ export const CheckoutPage = () => {
       <input
         type={type}
         required={required}
+        maxLength={CHECKOUT_MAX_LENGTH[key]}
         aria-invalid={Boolean(fieldErrors[key])}
         value={form[key]}
-        onChange={(event) =>
-          setForm((prev) => ({ ...prev, [key]: event.target.value }))
-        }
+        onChange={(event) => {
+          setFieldErrors((prev) => {
+            if (!prev[key]) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+          });
+          setForm((prev) => ({ ...prev, [key]: event.target.value }));
+        }}
         className={`mt-1.5 h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-100 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-brand-400 dark:focus:ring-brand-900 ${
           fieldErrors[key]
             ? 'border-rose-500 dark:border-rose-400'
@@ -293,7 +341,41 @@ export const CheckoutPage = () => {
               {renderField('userName', en ? 'Full name' : 'Họ và tên')}
               {renderField('userPhone', en ? 'Phone number' : 'Số điện thoại', true, 'tel')}
               {renderField('userCccd', en ? 'ID number' : 'Số CCCD', true)}
-              {renderField('province', en ? 'Registration province' : 'Tỉnh/thành đăng ký')}
+              <label className="block text-sm font-medium text-slate-800 dark:text-slate-200">
+                {en ? 'Registration province' : 'Tỉnh/thành đăng ký'}
+                <span className="text-rose-600 dark:text-rose-400"> *</span>
+                <select
+                  required
+                  aria-invalid={Boolean(fieldErrors.province)}
+                  value={form.province}
+                  onChange={(event) => {
+                    setFieldErrors((prev) => {
+                      if (!prev.province) return prev;
+                      const next = { ...prev };
+                      delete next.province;
+                      return next;
+                    });
+                    setForm((prev) => ({ ...prev, province: event.target.value }));
+                  }}
+                  className={`mt-1.5 h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-100 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-brand-400 dark:focus:ring-brand-900 ${
+                    fieldErrors.province
+                      ? 'border-rose-500 dark:border-rose-400'
+                      : 'border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  <option value="">{en ? 'Select province/city' : 'Chọn tỉnh/thành phố'}</option>
+                  {VIETNAM_PROVINCES.map((province) => (
+                    <option key={province} value={province}>
+                      {province}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.province && (
+                  <span className="mt-1 block text-xs text-rose-600 dark:text-rose-400">
+                    {fieldErrors.province}
+                  </span>
+                )}
+              </label>
             </div>
           </section>
 

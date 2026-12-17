@@ -16,26 +16,46 @@ export interface UserAccount {
   department?: string;
 }
 
+export type SpecWeightOption = number | { variant?: string; kg: number };
+export type SpecMmOption = number | { variant?: string; mm: number };
+export interface SpecDimensionOption {
+  variant?: string;
+  lengthMm: number;
+  widthMm: number;
+  heightMm: number;
+}
+
 export interface VehicleSpecs {
-  engineCc: number;
-  seatHeightMm: number; // Chiều cao yên Hyen (mm)
-  wetWeightKg: number; // Trọng lượng ướt (kg)
+  engineCc?: number;
+  seatHeightMm?: number; // Chiều cao yên (mm)
+  seatHeightOptionsMm?: SpecMmOption[];
+  wetWeightKg?: number; // Trọng lượng ướt (kg)
+  wetWeightOptionsKg?: SpecWeightOption[];
   curbWeightKg?: number; // Khối lượng bản thân theo thông số hãng (kg)
-  curbWeightOptionsKg?: { variant: string; kg: number }[];
-  seatHeightOptionsMm?: { variant: string; mm: number }[];
+  curbWeightOptionsKg?: SpecWeightOption[];
+  bodyWeightWithoutBatteryKg?: number;
+  bodyWeightWithOneBatteryKg?: number;
+  bodyWeightWithThreeBatteriesKg?: number;
   lengthMm?: number;
   widthMm?: number;
   heightMm?: number;
-  dimensionOptionsMm?: { variant: string; lengthMm: number; widthMm: number; heightMm: number }[];
+  heightOptionsMm?: SpecMmOption[];
+  dimensionOptionsMm?: SpecDimensionOption[];
   wheelbaseMm?: number;
   groundClearanceMm?: number;
+  groundClearanceOptionsMm?: SpecMmOption[];
   frontTire?: string;
   rearTire?: string;
-  fuelConsumptionL100km: number; // Mức tiêu thụ nhiên liệu (L/100km)
-  brakeType: 'CBS' | 'ABS 1 kênh' | 'ABS 2 kênh' | 'Phanh đĩa';
-  trunkVolumeL: number; // Dung tích cốp
-  fuelTankL: number;
-  maxPower: string;
+  fuelConsumptionL100km?: number; // Mức tiêu thụ nhiên liệu (L/100km)
+  brakeType?: 'CBS' | 'ABS 1 kênh' | 'ABS 2 kênh' | 'Phanh đĩa' | string;
+  trunkVolumeL?: number; // Dung tích cốp
+  fuelTankL?: number;
+  maxPower?: string;
+  sourceName?: string;
+  sourceUrl?: string;
+  specsCheckedAt?: string;
+  physicalSpecsSourceName?: string;
+  physicalSpecsSourceUrl?: string;
 }
 
 export interface MotorbikeModel {
@@ -62,6 +82,7 @@ export interface MotorbikeModel {
   isNewArrival?: boolean;
   isBestSeller?: boolean;
   variants?: ProductVariant[];
+  imageItems?: Array<{ id: string; url: string }>;
 }
 
 export interface ProductVariant {
@@ -77,6 +98,7 @@ export interface IndividualVehicle {
   vinNumber: string;
   color: string;
   status: 'AVAILABLE' | 'RESERVED' | 'SOLD';
+  activeHoldId?: string;
   heldByUser?: string;
   heldCustomerPhone?: string;
   holdDepositReceivedAt?: string;

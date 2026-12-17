@@ -2,87 +2,59 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { CustomerRouteGuard } from '../../../src/components/CustomerRouteGuard';
+import { useApp } from '../../../src/context/AppContext';
 
-const mockUseApp = jest.fn();
 jest.mock('../../../src/context/AppContext', () => ({
-  useApp: () => mockUseApp(),
+  useApp: jest.fn(),
 }));
+
+const mockedUseApp = useApp as jest.Mock;
 
 describe('CustomerRouteGuard', () => {
   const renderGuard = () =>
     render(
-      <MemoryRouter initialEntries={['/orders']}>
+      <MemoryRouter initialEntries={['/cart']}>
         <Routes>
           <Route element={<CustomerRouteGuard />}>
-            <Route path="/orders" element={<div>Protected Orders Page</div>} />
+            <Route path="/cart" element={<div data-testid="protected-cart">Cart Page</div>} />
           </Route>
         </Routes>
       </MemoryRouter>,
     );
 
-  it('prompts unauthenticated visitors to sign in and opens login modal on click', async () => {
-    // Arrange
+  it('prompts unauthenticated visitor to sign in (Vietnamese) and opens login modal on click', async () => {
     const setActiveModal = jest.fn();
-    mockUseApp.mockReturnValue({ currentUser: null, role: 'GUEST', language: 'vi', setActiveModal });
-    const user = userEvent.setup();
+    mockedUseApp.mockReturnValue({ currentUser: null, role: 'GUEST', language: 'vi', setActiveModal });
 
-    // Act
     renderGuard();
-    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-
-    // Assert
     expect(screen.getByText('Đăng nhập để tiếp tục')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
     expect(setActiveModal).toHaveBeenCalledWith('login');
   });
 
-  it('renders English guest prompt and Vietnamese staff prompt', () => {
-    // Arrange & Act: English guest
-    mockUseApp.mockReturnValue({ currentUser: null, role: 'GUEST', language: 'en', setActiveModal: jest.fn() });
-    const { unmount } = renderGuard();
-    expect(screen.getByText('Sign in to continue')).toBeInTheDocument();
-    unmount();
-
-    // Arrange & Act: Vietnamese SALE staff
-    mockUseApp.mockReturnValue({
-      currentUser: { id: 's-2', email: 'sale@revhub.vn' },
-      role: 'SALE',
-      language: 'vi',
-      setActiveModal: jest.fn(),
-    });
+  it('renders English prompt when language is en', () => {
+    mockedUseApp.mockReturnValue({ currentUser: null, role: 'GUEST', language: 'en', setActiveModal: jest.fn() });
     renderGuard();
-    expect(screen.getByText('Khu vực dành cho khách hàng')).toBeInTheDocument();
+    expect(screen.getByText('Sign in to continue')).toBeInTheDocument();
   });
 
-  it('blocks staff accounts (SALE/ADMIN) and links to Staff Portal', () => {
-    // Arrange
-    mockUseApp.mockReturnValue({
-      currentUser: { id: 's-1', email: 'staff@revhub.vn' },
-      role: 'ADMIN',
-      language: 'en',
-      setActiveModal: jest.fn(),
-    });
-
-    // Act
+  it('blocks SALE and ADMIN accounts with Staff Portal link', () => {
+    mockedUseApp.mockReturnValue({ currentUser: { id: 's1' }, role: 'SALE', language: 'vi', setActiveModal: jest.fn() });
     renderGuard();
+    expect(screen.getByText('Khu vực dành cho khách hàng')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mở Cổng vận hành' })).toHaveAttribute('href', '/staff');
+  });
 
-    // Assert
+  it('blocks ADMIN account in English', () => {
+    mockedUseApp.mockReturnValue({ currentUser: { id: 'a1' }, role: 'ADMIN', language: 'en', setActiveModal: jest.fn() });
+    renderGuard();
     expect(screen.getByText('Customer-only area')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Staff Portal' })).toHaveAttribute('href', '/staff');
   });
 
-  it('renders protected child route for authenticated CUSTOMER users', () => {
-    // Arrange
-    mockUseApp.mockReturnValue({
-      currentUser: { id: 'c-1', email: 'cust@revhub.vn' },
-      role: 'CUSTOMER',
-      language: 'vi',
-      setActiveModal: jest.fn(),
-    });
-
-    // Act
+  it('renders protected Outlet for authenticated CUSTOMER', () => {
+    mockedUseApp.mockReturnValue({ currentUser: { id: 'c1' }, role: 'CUSTOMER', language: 'vi', setActiveModal: jest.fn() });
     renderGuard();
-
-    // Assert
-    expect(screen.getByText('Protected Orders Page')).toBeInTheDocument();
+    expect(screen.getByTestId('protected-cart')).toBeInTheDocument();
   });
 });

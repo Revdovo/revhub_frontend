@@ -31,12 +31,12 @@ export const OrderProgress = ({
   return (
     <section className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
       <h3 className="font-semibold">
-        {en ? 'Order progress · demo' : 'Tiến độ đơn · demo'}
+        {en ? 'Order progress' : 'Tiến độ đơn hàng'}
       </h3>
       <p className="mt-1 text-xs text-slate-500">
         {en
-          ? 'Current workflow state; intermediate event timestamps are not stored.'
-          : 'Trạng thái quy trình hiện tại; prototype chưa lưu thời gian từng bước.'}
+          ? 'Current workflow state of this customer order.'
+          : 'Trạng thái quy trình hiện tại của đơn hàng.'}
       </p>
 
       <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">

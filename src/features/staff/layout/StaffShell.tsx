@@ -12,6 +12,7 @@ const TITLE_BY_PATH: Array<[string, TranslationKey]> = [
   ['/staff/seller/today', 'staffToday'],
   ['/staff/seller/chats', 'staffChats'],
   ['/staff/seller/inventory', 'staffInventory'],
+  ['/staff/seller/holds', 'staffInventory'],
   ['/staff/seller/customers', 'staffCustomers'],
   ['/staff/seller/orders', 'staffOrders'],
 
@@ -23,10 +24,13 @@ const TITLE_BY_PATH: Array<[string, TranslationKey]> = [
   ['/staff/admin/incomplete-products', 'staffIncompleteProducts'],
   ['/staff/admin/customers', 'staffCustomers'],
   ['/staff/admin/leads', 'staffLeads'],
+  ['/staff/admin/test-rides', 'staffTestRides'],
+  ['/staff/admin/refunds', 'staffRefunds'],
   ['/staff/admin/staff', 'staffTeam'],
   ['/staff/admin/approvals', 'staffApprovals'],
   ['/staff/admin/activity', 'staffActivity'],
   ['/staff/admin/settings', 'staffSettings'],
+  ['/staff/admin/chatbot', 'staffChatbotSettings'],
 ];
 
 export const StaffShell = () => {
@@ -92,8 +96,8 @@ export const StaffWelcomePage = () => {
 
         <p className="mt-2 text-sm leading-6 text-slate-500">
           {en
-            ? 'This workspace is for RevHub sellers and administrators. Select a demo staff role to continue.'
-            : 'Không gian này dành cho nhân viên bán hàng và quản trị RevHub. Hãy chọn vai trò demo để tiếp tục.'}
+            ? 'This workspace is for RevHub sellers and administrators. Sign in with a staff account to continue.'
+            : 'Không gian này dành cho nhân viên bán hàng và quản trị RevHub. Hãy đăng nhập bằng tài khoản nhân viên để tiếp tục.'}
         </p>
 
         <button

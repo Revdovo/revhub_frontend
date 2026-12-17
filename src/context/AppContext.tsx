@@ -75,9 +75,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Default to Customer logged in
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [language, setLanguage] = useState<AppLanguage>('vi');
-  // MUST default to light mode as requested!
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
+  const [language, setLanguage] = useState<AppLanguage>(() => {
+    try { return localStorage.getItem('revhub.language') === 'en' ? 'en' : 'vi'; } catch { return 'vi'; }
+  });
+  // MUST default to light mode when unset
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    try { return localStorage.getItem('revhub.theme') === 'dark'; } catch { return false; }
+  });
 
   const [models, setModels] = useState<MotorbikeModel[]>([]);
   const [inventory, setInventory] = useState<IndividualVehicle[]>([]);
@@ -138,17 +142,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => { active = false; };
   }, []);
 
-  // Sync dark mode class
+  // Sync dark mode class & persist
   useEffect(() => {
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
     }
+    try { localStorage.setItem('revhub.theme', isDarkMode ? 'dark' : 'light'); } catch {}
   }, [isDarkMode]);
 
   useEffect(() => {
     document.documentElement.lang = language;
+    try { localStorage.setItem('revhub.language', language); } catch {}
   }, [language]);
 
   const translate = (key: TranslationKey, vars?: Record<string, string | number>) => {

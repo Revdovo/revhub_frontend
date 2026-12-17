@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Bike, Check, CircleAlert, Clock3, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import { useApp } from '../../../../context/AppContext';
 import { useStaffServices } from '../../../../services/staff/useStaffServices';
@@ -7,7 +7,7 @@ import type { IndividualVehicle, MotorbikeModel } from '../../../../types';
 import { formatDateTime, formatVehicleColor } from '../../../../utils/formatters';
 
 const PANEL = 'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
-const DEPOSIT_AMOUNT = 2_000_000;
+const PHONE_REGEX = /^(0|\+?84)[0-9]{8,10}$/;
 const PAGE_SIZE = 20;
 const VEHICLE_TYPES: Array<{ value: MotorbikeModel['category'] | ''; vi: string; en: string }> = [
   { value: '', vi: 'Tất cả loại xe', en: 'All vehicle types' },
@@ -19,9 +19,14 @@ const VEHICLE_TYPES: Array<{ value: MotorbikeModel['category'] | ''; vi: string;
 
 const failureText = (error: unknown, en: boolean) => {
   const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
-  if (code === 'CONFLICT') return en ? 'This vehicle was just held by someone else. Refresh the list and choose another one.' : 'Xe vừa được người khác giữ. Danh sách đã được cập nhật, vui lòng chọn xe khác.';
-  if (code === 'FORBIDDEN') return en ? 'You are not allowed to manage this hold.' : 'Bạn không có quyền thao tác phiên giữ xe này.';
-  return error instanceof Error ? error.message : (en ? 'Something went wrong. Please try again.' : 'Có lỗi xảy ra. Vui lòng thử lại.');
+  const status = typeof error === 'object' && error && 'status' in error ? Number(error.status) : 0;
+  const raw = error instanceof Error ? error.message.trim() : '';
+  if (code === 'CONFLICT' || status === 409 || /conflicts with the current resource state/i.test(raw)) {
+    return en ? 'This vehicle was just held by another staff member or is no longer available.' : 'Xe này vừa được nhân viên khác giữ hoặc không còn khả dụng.';
+  }
+  if (code === 'FORBIDDEN' || status === 403) return en ? 'You are not allowed to manage this hold.' : 'Bạn không có quyền thao tác phiên giữ xe này.';
+  if (raw && !/^Request failed \(\d+\)$/i.test(raw)) return raw;
+  return en ? 'Something went wrong. Please try again.' : 'Có lỗi xảy ra. Vui lòng thử lại.';
 };
 
 const statusName = (status: IndividualVehicle['status'], en: boolean) => ({
@@ -31,7 +36,7 @@ const statusName = (status: IndividualVehicle['status'], en: boolean) => ({
 }[status]);
 
 export const SellerInventoryPage = () => {
-  const { language } = useApp();
+  const { language, systemConfig } = useApp();
   const en = language === 'en';
   const services = useStaffServices();
   const navigate = useNavigate();
@@ -83,14 +88,15 @@ export const SellerInventoryPage = () => {
   const countLabel = status ? statusName(status, en) : (en ? 'All statuses' : 'Tất cả trạng thái');
 
   const createHold = async () => {
-    if (!selected || saving) return;
+    const cleanPhone = customerPhone.replace(/[\s.-]/g, '').trim();
+    if (!selected || saving || !customerName.trim() || !PHONE_REGEX.test(cleanPhone)) return;
     setSaving(true);
     setError('');
     try {
       const hold = await services.holds.create({
         vehicleId: selected.id,
         customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
+        customerPhone: cleanPhone,
         durationHours,
         note: note.trim() || undefined,
       });
@@ -160,7 +166,11 @@ export const SellerInventoryPage = () => {
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-2 pl-[52px] sm:pl-0">
-                  {vehicle.status === 'AVAILABLE' ? <button onClick={() => setSelectedId(vehicle.id)} className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${isSelected ? 'bg-blue-700 text-white' : 'border border-blue-200 text-blue-800 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-200'}`}>{isSelected ? <><Check className="mr-1 inline size-3.5" />{en ? 'Selected' : 'Đang chọn'}</> : (en ? 'Select' : 'Chọn xe')}</button> : null}
+                  {vehicle.status === 'AVAILABLE' ? (
+                    <button onClick={() => setSelectedId(vehicle.id)} className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${isSelected ? 'bg-blue-700 text-white' : 'border border-blue-200 text-blue-800 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-200'}`}>{isSelected ? <><Check className="mr-1 inline size-3.5" />{en ? 'Selected' : 'Đang chọn'}</> : (en ? 'Select' : 'Chọn xe')}</button>
+                  ) : vehicle.status === 'RESERVED' && vehicle.activeHoldId ? (
+                    <Link to={`/staff/seller/holds/${vehicle.activeHoldId}`} className="inline-flex min-h-10 items-center rounded-lg border border-amber-300 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-950/40">{en ? 'View hold' : 'Xem giữ chỗ'}</Link>
+                  ) : null}
                 </div>
               </article>;
             })}
@@ -185,12 +195,17 @@ export const SellerInventoryPage = () => {
           </div>
 
           {!selected ? <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-800/60">{en ? 'Choose an available vehicle from the list to enter customer details.' : 'Chọn một xe có sẵn trong danh sách để nhập thông tin khách.'}</div> : <>
-            <label className="block text-sm font-medium">{en ? 'Customer name' : 'Tên khách hàng'}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder={en ? 'Customer full name' : 'Họ và tên khách'} /></label>
-            <label className="mt-3 block text-sm font-medium">{en ? 'Phone number' : 'Số điện thoại'}<input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} inputMode="tel" autoComplete="tel" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder="09xx xxx xxx" /></label>
+            <label className="block text-sm font-medium">{en ? 'Customer name' : 'Tên khách hàng'}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} maxLength={120} autoComplete="name" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder={en ? 'Customer full name' : 'Họ và tên khách'} /></label>
+            <label className="mt-3 block text-sm font-medium">{en ? 'Phone number' : 'Số điện thoại'}<input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} maxLength={15} inputMode="tel" autoComplete="tel" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder="09xx xxx xxx" /></label>
+            {customerPhone.trim().length > 0 && !/^(0|\+?84)[0-9]{8,10}$/.test(customerPhone.replace(/[\s.-]/g, '').trim()) && (
+              <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                {en ? 'Enter a valid Vietnamese phone number (e.g. 0901234567).' : 'Nhập số điện thoại hợp lệ (ví dụ: 0901234567).'}
+              </p>
+            )}
             <fieldset className="mt-4"><legend className="text-sm font-medium">{en ? 'Hold duration' : 'Thời gian giữ xe'}</legend><div className="mt-2 grid grid-cols-3 gap-2">{([24, 48, 72] as const).map((hours) => <button type="button" key={hours} onClick={() => setDurationHours(hours)} className={`min-h-10 rounded-lg border text-xs font-semibold ${durationHours === hours ? 'border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200' : 'border-slate-200 dark:border-slate-700'}`}>{hours} {en ? 'hours' : 'giờ'}</button>)}</div><p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500"><Clock3 className="mt-0.5 size-3.5 shrink-0" />{en ? 'The VIN is locked exclusively for this walk-in customer and released automatically if it expires before conversion.' : 'Số khung VIN được khóa độc quyền cho khách tại showroom và tự động nhả về kho nếu hết hạn.'}</p></fieldset>
-            <label className="mt-4 block text-sm font-medium">{en ? 'Note (optional)' : 'Ghi chú (không bắt buộc)'}<textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder={en ? 'For example: customer will pay at counter' : 'Ví dụ: khách hẹn thanh toán cọc tại quầy'} /></label>
-            <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800"><span className="text-slate-600 dark:text-slate-300">{en ? 'Expected deposit' : 'Tiền cọc dự kiến'}</span><strong>{new Intl.NumberFormat(en ? 'en-US' : 'vi-VN').format(DEPOSIT_AMOUNT)} ₫</strong></div>
-            <button disabled={saving || !customerName.trim() || customerPhone.replace(/\D/g, '').length < 9} onClick={() => void createHold()} className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-45">{saving && <LoaderCircle className="size-4 animate-spin" />}{saving ? (en ? 'Holding vehicle…' : 'Đang giữ xe…') : (en ? 'Lock VIN & create hold' : 'Khóa VIN & tạo phiên giữ xe')}</button>
+            <label className="mt-4 block text-sm font-medium">{en ? 'Note (optional)' : 'Ghi chú (không bắt buộc)'}<textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} rows={2} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder={en ? 'For example: customer will pay at counter' : 'Ví dụ: khách hẹn thanh toán cọc tại quầy'} /></label>
+            <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800"><span className="text-slate-600 dark:text-slate-300">{en ? 'Expected deposit' : 'Tiền cọc dự kiến'}</span><strong>{new Intl.NumberFormat(en ? 'en-US' : 'vi-VN').format(systemConfig.minDepositAmount)} ₫</strong></div>
+            <button disabled={saving || !customerName.trim() || !/^(0|\+?84)[0-9]{8,10}$/.test(customerPhone.replace(/[\s.-]/g, '').trim())} onClick={() => void createHold()} className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-45">{saving && <LoaderCircle className="size-4 animate-spin" />}{saving ? (en ? 'Holding vehicle…' : 'Đang giữ xe…') : (en ? 'Lock VIN & create hold' : 'Khóa VIN & tạo phiên giữ xe')}</button>
             <button onClick={() => { setSelectedId(''); setCustomerName(''); setCustomerPhone(''); setNote(''); }} className="mt-2 min-h-10 w-full text-xs font-medium text-slate-500 hover:text-slate-800">{en ? 'Cancel selection' : 'Hủy chọn xe'}</button>
           </>}
         </aside>

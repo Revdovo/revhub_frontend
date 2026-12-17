@@ -50,8 +50,9 @@ export const createApiCustomerServices = (language: CustomerServices['language']
       if (filters.query) query.set('q', filters.query);
       if (filters.brand) query.set('brand', filters.brand);
       if (filters.category) query.set('category', filters.category);
+      if (filters.minListedPrice) query.set('minPrice', String(filters.minListedPrice));
       if (filters.maxListedPrice) query.set('maxPrice', String(filters.maxListedPrice));
-      const pageSize = filters.pageSize ?? 1000;
+      const pageSize = Math.min(filters.pageSize ?? 100, 100);
       query.set('pageSize', String(pageSize));
 
       const cacheKey = query.toString();
@@ -124,12 +125,18 @@ export const createApiCustomerServices = (language: CustomerServices['language']
         return { order, paymentUrl: result.paymentUrl, paymentMode: result.paymentMode };
     })()),
   },
-  payments: { completeLocalDemo: async (orderId, result) => call(api(`/payments/orders/${orderId}/local-result?result=${result}`, { method: 'POST' }).then(() => undefined)) },
+  payments: {
+    completeLocalDemo: async (orderId, result) => call(api(`/payments/orders/${orderId}/local-result?result=${result}`, { method: 'POST' }).then(() => undefined)),
+    verifyCheckoutSession: async (orderId, sessionId) => call((async () => {
+      const query = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : '';
+      return api<{ status: OrderBooking['status']; settled: boolean; paymentStatus?: string }>(`/payments/orders/${orderId}/verify${query}`, { method: 'POST' });
+    })()),
+  },
   orders: {
     list: async () => call((async () => (await api<{ data: Row[] }>('/customer/orders')).data.map(orderFrom))()),
     byId: async (id) => call((async () => { try { return orderFrom(await api<Row>(`/customer/orders/${id}`)); } catch (error) { if (error instanceof ApiError && error.status === 404) return null; throw error; } })()),
     cancelPendingPayment: async (id) => call(api(`/customer/orders/${id}/payment/cancel`, { method: 'PATCH' }).then(() => undefined)),
-    resumePayment: async (id) => call((async () => { const res = await api<{ url?: string; mode?: 'stripe' | 'local' }>(`/payments/orders/${id}/session`, { method: 'POST' }); return { paymentUrl: res.url, paymentMode: res.mode }; })()),
+    resumePayment: async (id) => call((async () => { const res = await api<{ url?: string; mode?: 'stripe' | 'local'; settled?: boolean }>(`/payments/orders/${id}/session`, { method: 'POST' }); return { paymentUrl: res.url, paymentMode: res.mode, settled: res.settled }; })()),
     scheduleAppointment: async (id, startsAt) => call((async () => { await api(`/customer/orders/${id}/appointment`, { method: 'PUT', body: JSON.stringify({ startsAt }) }); return orderFrom(await api<Row>(`/customer/orders/${id}`)); })()),
   },
   reviews: {

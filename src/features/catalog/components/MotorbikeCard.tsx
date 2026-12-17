@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FC } from 'react';
-import { Heart, Scale, Star } from 'lucide-react';
+import { Check, Heart, Plus, Star } from 'lucide-react';
 
 import type { MotorbikeModel } from '../../../types';
 import { useAsyncResource } from '../../../hooks/useAsyncResource';
@@ -62,35 +62,51 @@ export const MotorbikeCard: FC<MotorbikeCardProps> = ({ model, onSelect, compare
   };
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
-      {/* Thumbnail & Badge */}
-      <button
-        onClick={onSelect}
-        className="relative block aspect-[4/3] w-full bg-slate-100 text-left dark:bg-slate-800"
-      >
-        <ImageWithFallback
-          src={model.image ?? ''}
-          alt={model.name}
-          className="h-full w-full"
-        />
+    <article
+      className={`group overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900 ${
+        compared
+          ? 'border-brand-700 ring-2 ring-brand-700/15 dark:border-brand-400 dark:ring-brand-400/20'
+          : 'border-slate-200 dark:border-slate-800'
+      }`}
+    >
+      {/* Thumbnail & Badges */}
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+        <button
+          type="button"
+          onClick={onSelect}
+          className="block h-full w-full text-left focus:outline-none"
+        >
+          <ImageWithFallback
+            src={model.image ?? ''}
+            alt={model.name}
+            className="h-full w-full transition-transform duration-300 group-hover:scale-[1.02]"
+          />
 
-        <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-700">
-          {categoryLabel}
-        </span>
-      </button>
+          <span className="absolute left-2 top-2 rounded-lg bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-slate-700 shadow-xs backdrop-blur-xs dark:bg-slate-900/90 dark:text-slate-200 sm:left-2.5 sm:top-2.5 sm:px-2.5 sm:py-1 sm:text-[11px]">
+            {categoryLabel}
+          </span>
+        </button>
 
-      {onToggleCompare && (
-        <div className="flex justify-end px-3 pt-2">
+        {onToggleCompare && (
           <button
             type="button"
             onClick={onToggleCompare}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${compared ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600 hover:border-blue-300 hover:text-blue-700'}`}
+            aria-pressed={compared}
+            className={`absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-semibold shadow-xs backdrop-blur-xs transition sm:right-2.5 sm:top-2.5 sm:px-2.5 sm:py-1 sm:text-[11px] ${
+              compared
+                ? 'border-brand-700 bg-brand-700 text-white dark:border-brand-500 dark:bg-brand-500 dark:text-slate-950'
+                : 'border-slate-200/90 bg-white/95 text-slate-700 hover:border-brand-400 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:border-brand-400 dark:hover:text-brand-300'
+            }`}
           >
-            <Scale className="size-3" />
+            {compared ? (
+              <Check className="size-3" aria-hidden="true" />
+            ) : (
+              <Plus className="size-3" aria-hidden="true" />
+            )}
             {compared ? (en ? 'Comparing' : 'Đang so sánh') : (en ? 'Compare' : 'So sánh')}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Card Details */}
       <div className="p-3">
@@ -113,7 +129,7 @@ export const MotorbikeCard: FC<MotorbikeCardProps> = ({ model, onSelect, compare
                   ? 'Save item'
                   : 'Lưu yêu thích'
             }
-            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-slate-100"
+            className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Heart
               className={`size-4 ${
@@ -131,17 +147,17 @@ export const MotorbikeCard: FC<MotorbikeCardProps> = ({ model, onSelect, compare
           </p>
         )}
 
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           {model.brand} · {model.year}
         </p>
 
-        <p className="mt-1 text-xs font-medium text-slate-600">
+        <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">
           {en ? `${model.stockAvailable} available` : `Còn ${model.stockAvailable} xe`}
         </p>
 
         <div className="mt-3 flex items-center justify-between">
-          <strong className="text-sm text-blue-800">{price}</strong>
-          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+          <strong className="text-sm font-bold tabular-nums text-brand-700 dark:text-brand-300">{price}</strong>
+          <span className="inline-flex items-center gap-1 text-xs tabular-nums text-slate-500 dark:text-slate-400">
             <Star className="size-3 fill-amber-400 text-amber-400" />
             {model.rating.toFixed(1)}
           </span>

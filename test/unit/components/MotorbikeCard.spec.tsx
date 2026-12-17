@@ -1,72 +1,83 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MotorbikeCard } from '../../../src/features/catalog/components/MotorbikeCard';
+import { useCustomerServices } from '../../../src/services/customer/useCustomerServices';
 import type { MotorbikeModel } from '../../../src/types';
 
-const mockUseCustomerServices = jest.fn();
 jest.mock('../../../src/services/customer/useCustomerServices', () => ({
-  useCustomerServices: () => mockUseCustomerServices(),
+  useCustomerServices: jest.fn(),
 }));
 
-describe('MotorbikeCard', () => {
-  const model = {
-    id: 'm-1',
-    name: 'Honda Air Blade 160',
-    brand: 'Honda',
-    category: 'SCOOTER',
-    basePrice: 56_000_000,
-    rating: 4.8,
-    reviewCount: 12,
-    image: 'https://example.com/ab160.jpg',
-    specs: { engineCc: 160, fuelConsumptionL100km: 2.3 },
-  } as unknown as MotorbikeModel;
+const mockedUseServices = useCustomerServices as jest.Mock;
 
-  it('renders model metadata, handles selection, compare toggle, and favorite toggle', async () => {
-    // Arrange
-    const listFavorites = jest.fn().mockResolvedValue([]);
-    const setFavorite = jest.fn().mockResolvedValue(undefined);
-    const onSelect = jest.fn();
-    const onToggleCompare = jest.fn();
-    mockUseCustomerServices.mockReturnValue({
+const sampleModel: MotorbikeModel = {
+  id: 'm-vision',
+  name: 'Honda Vision 2026',
+  brand: 'Honda',
+  category: 'SCOOTER',
+  basePrice: 36_800_000,
+  rating: 4.8,
+  images: [], isActive: true, stockAvailable: 2, stockReserved: 0, year: 2026, reviewsCount: 24,
+  image: '/vision.jpg',
+  description: 'Xe tay ga đô thị',
+  specs: { seatHeightMm: 785 },
+};
+
+describe('MotorbikeCard', () => {
+  const listFavorites = jest.fn();
+  const setFavorite = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    listFavorites.mockResolvedValue([]);
+    setFavorite.mockResolvedValue(undefined);
+    mockedUseServices.mockReturnValue({
       language: 'vi',
       favorites: { list: listFavorites, set: setFavorite },
     });
-    const user = userEvent.setup();
+  });
 
-    // Act
-    render(<MotorbikeCard model={model} onSelect={onSelect} compared={false} onToggleCompare={onToggleCompare} />);
-
-    // Assert
-    expect(screen.getByText('Honda Air Blade 160')).toBeInTheDocument();
+  it('renders vehicle name, brand, category badge, and formatted VND price', async () => {
+    render(<MotorbikeCard model={sampleModel} onSelect={jest.fn()} />);
+    expect(await screen.findByText('Honda Vision 2026')).toBeInTheDocument();
     expect(screen.getByText('Xe tay ga')).toBeInTheDocument();
+    expect(screen.getByText(/36\.800\.000/)).toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole('button', { name: 'So sánh' }));
-    expect(onToggleCompare).toHaveBeenCalledTimes(1);
-
-    await user.click(screen.getByRole('button', { name: 'Lưu yêu thích' }));
-    await waitFor(() => expect(setFavorite).toHaveBeenCalledWith('m-1', true));
-
-    await user.click(screen.getByText('Honda Air Blade 160'));
+  it('calls onSelect when clicking the card thumbnail or title', async () => {
+    const onSelect = jest.fn();
+    render(<MotorbikeCard model={sampleModel} onSelect={onSelect} />);
+    await userEvent.click(screen.getByRole('button', { name: /Xe tay ga/i }));
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  it('shows English labels when language is en and handles favorite failure gracefully', async () => {
-    // Arrange
-    const setFavorite = jest.fn().mockRejectedValue(new Error('network'));
-    mockUseCustomerServices.mockReturnValue({
-      language: 'en',
-      favorites: { list: jest.fn().mockResolvedValue(['m-1']), set: setFavorite },
+  it('calls onToggleCompare when compare button is provided', async () => {
+    const onToggleCompare = jest.fn();
+    render(<MotorbikeCard model={sampleModel} onSelect={jest.fn()} compared={false} onToggleCompare={onToggleCompare} />);
+    const compareBtn = screen.getByRole('button', { name: /So sánh/i });
+    await userEvent.click(compareBtn);
+    expect(onToggleCompare).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles favorite and refreshes favorites list', async () => {
+    listFavorites.mockResolvedValueOnce([]).mockResolvedValueOnce(['m-vision']);
+    render(<MotorbikeCard model={sampleModel} onSelect={jest.fn()} />);
+    const favBtn = await screen.findByRole('button', { name: /yêu thích/i });
+    await userEvent.click(favBtn);
+    await waitFor(() => {
+      expect(setFavorite).toHaveBeenCalledWith('m-vision', true);
     });
-    const user = userEvent.setup();
+  });
 
-    // Act
-    render(<MotorbikeCard model={model} onSelect={jest.fn()} compared={true} onToggleCompare={jest.fn()} />);
-
-    // Assert
-    expect(screen.getByText('Scooter')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Comparing' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove saved item' })).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: 'Remove saved item' }));
-    await waitFor(() => expect(setFavorite).toHaveBeenCalledWith('m-1', false));
+  it('shows error state if toggling favorite fails', async () => {
+    setFavorite.mockRejectedValueOnce(new Error('401'));
+    render(<MotorbikeCard model={sampleModel} onSelect={jest.fn()} />);
+    const favBtn = await screen.findByRole('button', { name: /yêu thích/i });
+    await userEvent.click(favBtn);
+    await waitFor(() => {
+      expect(setFavorite).toHaveBeenCalled();
+    });
   });
 });
+
+

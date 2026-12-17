@@ -18,7 +18,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
 
   return (
     <span
-      className={`grid place-items-center overflow-hidden text-slate-400 ${className}`}
+      className={`relative grid place-items-center overflow-hidden text-slate-400 ${className}`}
       role={alt ? 'img' : undefined}
       aria-label={alt || undefined}
       aria-hidden={alt ? undefined : true}
@@ -31,7 +31,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
           alt={alt}
           loading="lazy"
           onError={() => setFailed(true)}
-          className={`size-full ${imgClassName}`}
+          className={`absolute inset-0 size-full ${imgClassName}`}
         />
       )}
     </span>

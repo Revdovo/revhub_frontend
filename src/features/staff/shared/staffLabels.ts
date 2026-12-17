@@ -24,10 +24,13 @@ export type StaffRow =
 export interface StaffActionField {
   key: string;
   label: string;
-  type?: 'text' | 'email' | 'tel' | 'number' | 'textarea' | 'select' | 'confirm';
+  type?: 'text' | 'email' | 'tel' | 'number' | 'datetime-local' | 'textarea' | 'select' | 'confirm';
   options?: Array<{ value: string; label: string }>;
   required?: boolean;
   value?: string;
+  maxLength?: number;
+  pattern?: string;
+  helper?: string;
 }
 
 export interface StaffActionForm {
@@ -70,11 +73,19 @@ export const getActivityLabel = (action: string, en: boolean) => {
   const labels: Record<string, [string, string]> = {
     VEHICLE_HELD: ['Đã giữ xe', 'Vehicle held'],
     VEHICLE_HOLD_RELEASED: ['Đã nhả xe', 'Vehicle hold released'],
-    ORDER_CANCELLED_DEMO: ['Đã hủy đơn demo', 'Demo order cancelled'],
+    ORDER_CANCELLED_DEMO: ['Đã hủy đơn hàng', 'Order cancelled'],
     PRODUCT_UPDATED: ['Đã cập nhật sản phẩm', 'Product updated'],
     INVENTORY_CREATED: ['Đã thêm VIN', 'VIN added'],
     INVENTORY_UPDATED: ['Đã cập nhật VIN', 'VIN updated'],
     INVENTORY_REMOVED: ['Đã gỡ VIN', 'VIN removed'],
+    VEHICLE_CREATED: ['Đã thêm VIN', 'VIN added'],
+    VEHICLE_UPDATED: ['Đã cập nhật VIN', 'VIN updated'],
+    VEHICLE_DEACTIVATED: ['Đã gỡ VIN', 'VIN removed'],
+    TASK_OUTCOME_RECORDED: ['Đã ghi nhận chăm sóc', 'Follow-up recorded'],
+    APPROVAL_DECIDED: ['Đã xử lý yêu cầu duyệt', 'Approval decided'],
+    SETTING_UPDATED: ['Đã cập nhật cấu hình', 'Settings updated'],
+    CHATBOT_SETTINGS_UPDATED: ['Đã cập nhật cấu hình AI', 'Chatbot settings updated'],
+    TEST_RIDE_REQUEST_UPDATED: ['Đã cập nhật yêu cầu lái thử', 'Test ride updated'],
     STAFF_CREATED: ['Đã thêm nhân viên', 'Seller added'],
     STAFF_UPDATED: ['Đã cập nhật nhân viên', 'Seller updated'],
     STAFF_DEACTIVATED: ['Đã bàn giao nhân viên', 'Seller deactivated'],
@@ -107,6 +118,20 @@ export const getStaffFailureText = (cause: unknown, en: boolean, fallback: strin
     typeof cause === 'object' && cause !== null && 'code' in cause
       ? String((cause as { code: unknown }).code)
       : '';
+  const rawMessage =
+    cause instanceof Error
+      ? cause.message
+      : typeof cause === 'object' && cause !== null && 'message' in cause && typeof (cause as { message: unknown }).message === 'string'
+        ? (cause as { message: string }).message
+        : '';
+
+  const trimmed = rawMessage.trim();
+  const isGeneric =
+    !trimmed ||
+    /^Request failed \(\d+\)$/i.test(trimmed) ||
+    ['Bad Request', 'Conflict', 'Forbidden', 'Not Found', 'Internal server error'].includes(trimmed);
+
+  if (!isGeneric) return trimmed;
 
   const messages: Record<string, [string, string]> = {
     VALIDATION: [
@@ -126,8 +151,8 @@ export const getStaffFailureText = (cause: unknown, en: boolean, fallback: strin
       'This record changed or is tied to an active order/hold. Refresh and try again.',
     ],
     UNAVAILABLE: [
-      'Dịch vụ demo hiện không khả dụng.',
-      'The demo service is unavailable.',
+      'Dịch vụ hiện không khả dụng.',
+      'The service is currently unavailable.',
     ],
     TEMPORARY: [
       'Đã xảy ra lỗi tạm thời. Hãy thử lại.',
@@ -136,5 +161,5 @@ export const getStaffFailureText = (cause: unknown, en: boolean, fallback: strin
   };
 
   if (messages[code]) return messages[code][en ? 1 : 0];
-  return cause instanceof Error && en ? cause.message : fallback;
+  return fallback;
 };

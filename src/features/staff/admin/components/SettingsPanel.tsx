@@ -10,31 +10,50 @@ export const SettingsPanel = ({
   language: 'vi' | 'en';
   onSave: (patch: Partial<SystemConfig>) => Promise<void>;
 }) => {
-  const [values, setValues] = useState(config);
+  const [values, setValues] = useState<SystemConfig>({
+    ...config,
+    checkoutHoldMinutes: config.checkoutHoldMinutes ?? 30,
+  });
   const [saving, setSaving] = useState(false);
   const en = language === 'en';
 
   useEffect(() => {
-    setValues(config);
+    setValues({
+      ...config,
+      checkoutHoldMinutes: config.checkoutHoldMinutes ?? 30,
+    });
   }, [config]);
 
-  const fields: Array<[keyof SystemConfig, string, string]> = [
-    [
-      'avgGasPricePerLiter',
-      en ? 'Average fuel price (VND/L)' : 'Giá xăng tham khảo (VND/L)',
-      'number',
-    ],
-    [
-      'minDepositAmount',
-      en ? 'Minimum deposit (VND)' : 'Tiền cọc tối thiểu (VND)',
-      'number',
-    ],
-    [
-      'reservationHoldHours',
-      en ? 'Vehicle hold duration (hours)' : 'Thời lượng giữ xe (giờ)',
-      'number',
-    ],
+  const fields: Array<{ key: keyof SystemConfig; label: string; min: number; max?: number }> = [
+    {
+      key: 'avgGasPricePerLiter',
+      label: en ? 'Average fuel price (VND/L)' : 'Giá xăng tham khảo (VND/L)',
+      min: 0,
+    },
+    {
+      key: 'minDepositAmount',
+      label: en ? 'Minimum deposit (VND)' : 'Tiền cọc tối thiểu (VND)',
+      min: 1000,
+      max: 1_000_000_000,
+    },
+    {
+      key: 'reservationHoldHours',
+      label: en ? 'Showroom hold duration (hours)' : 'Thời lượng giữ xe tại quầy (giờ)',
+      min: 1,
+      max: 168,
+    },
+    {
+      key: 'checkoutHoldMinutes',
+      label: en ? 'Online checkout hold duration (minutes)' : 'Thời hạn giữ cọc trực tuyến (phút)',
+      min: 5,
+      max: 1440,
+    },
   ];
+
+  const initialNormalized = {
+    ...config,
+    checkoutHoldMinutes: config.checkoutHoldMinutes ?? 30,
+  };
 
   return (
     <form
@@ -42,7 +61,10 @@ export const SettingsPanel = ({
         event.preventDefault();
         setSaving(true);
         try {
-          await onSave(values);
+          await onSave({
+            ...values,
+            checkoutHoldMinutes: values.checkoutHoldMinutes ?? 30,
+          });
         } finally {
           setSaving(false);
         }
@@ -60,14 +82,15 @@ export const SettingsPanel = ({
         </p>
       </div>
 
-      {fields.map(([key, label]) => (
+      {fields.map(({ key, label, min, max }) => (
         <label key={key} className="text-sm font-medium">
           {label}
           <input
-            min="0"
+            min={min}
+            max={max}
             step="1"
             type="number"
-            value={values[key]}
+            value={values[key] ?? (key === 'checkoutHoldMinutes' ? 30 : 0)}
             onChange={(event) =>
               setValues((current) => ({
                 ...current,
@@ -81,7 +104,7 @@ export const SettingsPanel = ({
 
       <div className="sm:col-span-2">
         <button
-          disabled={saving || JSON.stringify(values) === JSON.stringify(config)}
+          disabled={saving || JSON.stringify(values) === JSON.stringify(initialNormalized)}
           className="min-h-11 rounded-xl bg-brand-700 px-5 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-40"
         >
           {saving

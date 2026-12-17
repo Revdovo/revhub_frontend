@@ -16,6 +16,7 @@ module.exports = {
   collectCoverageFrom: [
     'src/utils/calc.ts',
     'src/utils/formatters.ts',
+    'src/utils/vehicleSpecs.ts',
     'src/services/apiClient.ts',
     'src/services/staff/adminCustomers.ts',
     'src/services/staff/paginateAll.ts',
@@ -23,6 +24,8 @@ module.exports = {
     'src/components/NotificationBell.tsx',
     'src/features/catalog/components/CompareDrawer.tsx',
     'src/features/catalog/components/MotorbikeCard.tsx',
+    'src/features/chatbot/chatbotStatus.ts',
+    'src/features/chatbot/xmlParser.ts',
   ],
   coverageDirectory: '<rootDir>/coverage/unit',
   coverageReporters: ['text', 'text-summary', 'lcov', 'html'],

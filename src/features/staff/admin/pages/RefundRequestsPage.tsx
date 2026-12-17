@@ -38,6 +38,14 @@ const STATUS_TONE: Record<RefundStatus, 'warning' | 'info' | 'success' | 'danger
   REJECTED: 'neutral',
 };
 
+const STATUS_LABELS: Record<RefundStatus, { vi: string; en: string }> = {
+  PENDING: { vi: 'Chờ duyệt', en: 'Pending' },
+  PROCESSING: { vi: 'Đang xử lý', en: 'Processing' },
+  REFUNDED: { vi: 'Đã hoàn tiền', en: 'Refunded' },
+  FAILED: { vi: 'Hoàn tiền lỗi', en: 'Failed' },
+  REJECTED: { vi: 'Đã từ chối', en: 'Rejected' },
+};
+
 export function RefundRequestsPage() {
   const { language } = useApp();
   const en = language === 'en';
@@ -45,8 +53,9 @@ export function RefundRequestsPage() {
   const [status, setStatus] = useState('PENDING');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [reason, setReason] = useState<Record<string, string>>({});
-  const [confirmItem, setConfirmItem] = useState<RefundRequest | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{ item: RefundRequest; decision: 'APPROVED' | 'REJECTED' } | null>(null);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -70,16 +79,23 @@ export function RefundRequestsPage() {
   const decide = async (item: RefundRequest, decision: 'APPROVED' | 'REJECTED') => {
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       await api(`/admin/refund-requests/${item.id}/decision`, {
         method: 'PATCH',
-        body: JSON.stringify({ decision, reason: reason[item.id] ?? '' }),
+        body: JSON.stringify({ decision, reason: (reason[item.id] ?? '').trim() }),
       });
-      setConfirmItem(null);
+      setNotice(
+        decision === 'APPROVED'
+          ? (en ? 'Stripe refund approved and queued.' : 'Đã duyệt hoàn cọc qua Stripe.')
+          : (en ? 'Refund request rejected.' : 'Đã từ chối yêu cầu hoàn cọc.')
+      );
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : en ? 'Could not update request.' : 'Không cập nhật được yêu cầu.');
       setBusy(false);
+    } finally {
+      setConfirmAction(null);
     }
   };
 
@@ -123,6 +139,12 @@ export function RefundRequestsPage() {
         </div>
       </div>
 
+      {notice && (
+        <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+          {notice}
+        </p>
+      )}
+
       {error && (
         <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
           {error}
@@ -152,7 +174,9 @@ export function RefundRequestsPage() {
                   <h2 className="font-bold text-slate-900 dark:text-slate-100">
                     {item.order?.order_code ?? item.order_id} · {formatVnd(Number(item.amount), language)}
                   </h2>
-                  <StatusBadge tone={STATUS_TONE[item.status]}>{item.status}</StatusBadge>
+                  <StatusBadge tone={STATUS_TONE[item.status]}>
+                    {STATUS_LABELS[item.status]?.[en ? 'en' : 'vi'] ?? item.status}
+                  </StatusBadge>
                 </div>
                 <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">{item.reason}</p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -187,7 +211,7 @@ export function RefundRequestsPage() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setConfirmItem(item)}
+                  onClick={() => setConfirmAction({ item, decision: 'APPROVED' })}
                   className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:opacity-50"
                 >
                   {en ? 'Approve & refund Stripe' : 'Duyệt và hoàn Stripe'}
@@ -195,7 +219,7 @@ export function RefundRequestsPage() {
                 <button
                   type="button"
                   disabled={busy || (reason[item.id] ?? '').trim().length < 3}
-                  onClick={() => void decide(item, 'REJECTED')}
+                  onClick={() => setConfirmAction({ item, decision: 'REJECTED' })}
                   className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   {en ? 'Reject' : 'Từ chối'}
@@ -208,7 +232,7 @@ export function RefundRequestsPage() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setConfirmItem(item)}
+                  onClick={() => setConfirmAction({ item, decision: 'APPROVED' })}
                   className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:opacity-50"
                 >
                   {en ? 'Retry reconciliation / same key' : 'Thử đối soát / gửi lại cùng khóa'}
@@ -220,21 +244,34 @@ export function RefundRequestsPage() {
       </div>
 
       <ConfirmDialog
-        open={Boolean(confirmItem)}
-        title={en ? 'Confirm Stripe deposit refund' : 'Xác nhận hoàn cọc qua Stripe'}
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction?.decision === 'REJECTED'
+            ? (en ? 'Reject deposit refund request?' : 'Từ chối yêu cầu hoàn cọc?')
+            : (en ? 'Confirm Stripe deposit refund' : 'Xác nhận hoàn cọc qua Stripe')
+        }
         description={
-          confirmItem
-            ? en
-              ? `Refund ${formatVnd(Number(confirmItem.amount), 'en')} for order ${confirmItem.order?.order_code ?? confirmItem.order_id}? This action triggers a real Stripe refund.`
-              : `Hoàn ${formatVnd(Number(confirmItem.amount), 'vi')} cho đơn ${confirmItem.order?.order_code ?? confirmItem.order_id}? Thao tác này sẽ gửi lệnh hoàn tiền tới Stripe.`
+          confirmAction
+            ? confirmAction.decision === 'REJECTED'
+              ? (en
+                  ? `Reject refund request for order ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id} with reason: "${(reason[confirmAction.item.id] ?? '').trim()}"?`
+                  : `Từ chối yêu cầu hoàn cọc của đơn ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id} với lý do: "${(reason[confirmAction.item.id] ?? '').trim()}"?`)
+              : (en
+                  ? `Refund ${formatVnd(Number(confirmAction.item.amount), 'en')} for order ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id}? This action triggers a real Stripe refund.`
+                  : `Hoàn ${formatVnd(Number(confirmAction.item.amount), 'vi')} cho đơn ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id}? Thao tác này sẽ gửi lệnh hoàn tiền tới Stripe.`)
             : ''
         }
-        confirmLabel={en ? 'Confirm refund' : 'Xác nhận hoàn tiền'}
+        confirmLabel={
+          confirmAction?.decision === 'REJECTED'
+            ? (en ? 'Reject request' : 'Xác nhận từ chối')
+            : (en ? 'Confirm refund' : 'Xác nhận hoàn tiền')
+        }
         cancelLabel={en ? 'Cancel' : 'Hủy'}
+        danger={confirmAction?.decision === 'REJECTED'}
         busy={busy}
-        onCancel={() => setConfirmItem(null)}
+        onCancel={() => setConfirmAction(null)}
         onConfirm={() => {
-          if (confirmItem) void decide(confirmItem, 'APPROVED');
+          if (confirmAction) void decide(confirmAction.item, confirmAction.decision);
         }}
       />
     </div>

@@ -13,6 +13,7 @@
     "test:unit": "jest --config jest.unit.config.cjs",
     "test:unit:cov": "jest --config jest.unit.config.cjs --coverage",
     "test:integration": "jest --config jest.integration.config.cjs --runInBand",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "test:watch": "jest --config jest.unit.config.cjs --watch",
     "test:all": "npm run test:unit:cov && npm run test:integration"
   },
@@ -26,6 +27,7 @@
     "vite": "^6.2.3"
   },
   "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
@@ -39,6 +41,8 @@
     "jest-environment-jsdom": "^30.5.2",
     "jest-html-reporters": "^4.0.0",
     "jsdom": "^29.1.1",
+    "multiple-cucumber-html-reporter": "^4.7.1",
+    "playwright": "^1.66.0",
     "tailwindcss": "^4.1.14",
     "ts-jest": "^29.4.15",
     "typescript": "~5.8.2",

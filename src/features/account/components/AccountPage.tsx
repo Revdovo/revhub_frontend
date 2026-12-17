@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Globe, Heart, KeyRound, LogOut, Moon, Package, ShieldCheck, Sun, UserRound } from 'lucide-react';
 
 import { useApp } from '../../../context/AppContext';
@@ -25,11 +25,21 @@ const ROLE_LABELS: Record<UserRole, { vi: string; en: string }> = {
 };
 
 export const AccountPage = () => {
-  const { language, setLanguage, isDarkMode, setIsDarkMode, currentUser, logout, setActiveModal, acceptUser } =
+  const { language, setLanguage, isDarkMode, setIsDarkMode, currentUser, authReady, logout, setActiveModal, acceptUser } =
     useApp();
   const en = language === 'en';
-  useEffect(() => { if (!currentUser) setActiveModal('login'); }, [currentUser, setActiveModal]);
+  const signedOutRef = useRef(false);
+  useEffect(() => {
+    if (!authReady) return;
+    if (currentUser) {
+      signedOutRef.current = false;
+      setActiveModal((prev) => (prev === 'login' ? null : prev));
+      return;
+    }
+    if (!signedOutRef.current) setActiveModal('login');
+  }, [authReady, currentUser, setActiveModal]);
   const service = useCustomerServices();
+  const isCustomer = currentUser?.role === 'CUST';
   const [fullName, setFullName] = useState(currentUser?.name ?? '');
   const [phone, setPhone] = useState(currentUser?.phone ?? '');
   const [profileBusy, setProfileBusy] = useState(false);
@@ -48,12 +58,12 @@ export const AccountPage = () => {
   }, [currentUser?.id, currentUser?.name, currentUser?.phone]);
 
   const favorites = useAsyncResource<string[]>(
-    () => service.favorites.list(),
-    [service]
+    () => (isCustomer ? service.favorites.list() : Promise.resolve([])),
+    [service, isCustomer]
   );
   const products = useAsyncResource<MotorbikeModel[]>(
-    () => service.catalog.list(),
-    [service]
+    () => (isCustomer ? service.catalog.list() : Promise.resolve([])),
+    [service, isCustomer]
   );
 
   const favoriteModels = (products.data ?? [])
@@ -114,54 +124,70 @@ export const AccountPage = () => {
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/15 pt-4">
-              <Link
-                to="/orders"
-                className="rounded-2xl bg-white/10 p-3 transition hover:bg-white/15"
-              >
-                <span className="block text-[11px] font-medium text-brand-100/80">
-                  {en ? 'Reservations' : 'Đơn hàng'}
-                </span>
-                <span className="mt-0.5 inline-flex items-center gap-1 text-sm font-bold text-white">
-                  {en ? 'View orders' : 'Xem đơn'}
-                  <ChevronRight className="size-3.5" aria-hidden="true" />
-                </span>
-              </Link>
-              <Link
-                to="/catalog"
-                className="rounded-2xl bg-white/10 p-3 transition hover:bg-white/15"
-              >
-                <span className="block text-[11px] font-medium text-brand-100/80">
-                  {en ? 'Saved bikes' : 'Xe yêu thích'}
-                </span>
-                <span className="mt-0.5 block text-lg font-extrabold leading-tight text-white">
-                  {savedCount}
-                </span>
-              </Link>
-            </div>
+            {isCustomer ? (
+              <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/15 pt-4">
+                <Link
+                  to="/orders"
+                  className="rounded-2xl bg-white/10 p-3 transition hover:bg-white/15"
+                >
+                  <span className="block text-[11px] font-medium text-brand-100/80">
+                    {en ? 'Reservations' : 'Đơn hàng'}
+                  </span>
+                  <span className="mt-0.5 inline-flex items-center gap-1 text-sm font-bold text-white">
+                    {en ? 'View orders' : 'Xem đơn'}
+                    <ChevronRight className="size-3.5" aria-hidden="true" />
+                  </span>
+                </Link>
+                <Link
+                  to="/catalog"
+                  className="rounded-2xl bg-white/10 p-3 transition hover:bg-white/15"
+                >
+                  <span className="block text-[11px] font-medium text-brand-100/80">
+                    {en ? 'Saved bikes' : 'Xe yêu thích'}
+                  </span>
+                  <span className="mt-0.5 block text-lg font-extrabold leading-tight text-white">
+                    {savedCount}
+                  </span>
+                </Link>
+              </div>
+            ) : (
+              <div className="mt-5 border-t border-white/15 pt-4">
+                <Link
+                  to="/staff"
+                  className="inline-flex w-full items-center justify-between rounded-2xl bg-white/10 p-3 text-sm font-bold text-white transition hover:bg-white/15"
+                >
+                  <span>{en ? 'Open staff portal' : 'Vào cổng vận hành'}</span>
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
           </section>
 
           {/* Preferences & Shortcuts */}
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <Link
-              to="/orders"
-              className="flex min-h-14 items-center gap-3 border-b border-slate-100 px-4 text-sm font-semibold transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
-            >
-              <Package className="size-5 text-brand-700 dark:text-brand-300" aria-hidden="true" />
-              <span>{en ? 'Orders' : 'Đơn hàng'}</span>
-              <ChevronRight className="ml-auto size-4 text-slate-400" aria-hidden="true" />
-            </Link>
+            {isCustomer && (
+              <>
+                <Link
+                  to="/orders"
+                  className="flex min-h-14 items-center gap-3 border-b border-slate-100 px-4 text-sm font-semibold transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
+                >
+                  <Package className="size-5 text-brand-700 dark:text-brand-300" aria-hidden="true" />
+                  <span>{en ? 'Orders' : 'Đơn hàng'}</span>
+                  <ChevronRight className="ml-auto size-4 text-slate-400" aria-hidden="true" />
+                </Link>
 
-            <Link
-              to="/catalog"
-              className="flex min-h-14 items-center gap-3 border-b border-slate-100 px-4 text-sm font-semibold transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
-            >
-              <Heart className="size-5 text-brand-700 dark:text-brand-300" aria-hidden="true" />
-              <span>
-                {en ? `Saved bikes (${savedCount})` : `Xe yêu thích (${savedCount})`}
-              </span>
-              <ChevronRight className="ml-auto size-4 text-slate-400" aria-hidden="true" />
-            </Link>
+                <Link
+                  to="/catalog"
+                  className="flex min-h-14 items-center gap-3 border-b border-slate-100 px-4 text-sm font-semibold transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
+                >
+                  <Heart className="size-5 text-brand-700 dark:text-brand-300" aria-hidden="true" />
+                  <span>
+                    {en ? `Saved bikes (${savedCount})` : `Xe yêu thích (${savedCount})`}
+                  </span>
+                  <ChevronRight className="ml-auto size-4 text-slate-400" aria-hidden="true" />
+                </Link>
+              </>
+            )}
 
             <div className="flex min-h-14 items-center gap-3 border-b border-slate-100 px-4 dark:border-slate-800">
               <Globe className="size-5 text-brand-700 dark:text-brand-300" aria-hidden="true" />
@@ -206,7 +232,10 @@ export const AccountPage = () => {
 
             <button
               type="button"
-              onClick={logout}
+              onClick={() => {
+                signedOutRef.current = true;
+                void logout();
+              }}
               className="flex min-h-14 w-full items-center gap-3 px-4 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
             >
               <LogOut className="size-5" aria-hidden="true" />
@@ -310,7 +339,7 @@ export const AccountPage = () => {
               setPasswordMessage('');
               setPasswordError(false);
               try {
-                await api('/auth/password/change', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
+                await api('/auth/password/change', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }, false);
                 setPasswordMessage(en ? 'Password updated.' : 'Đã cập nhật mật khẩu.');
                 setCurrentPassword('');
                 setNewPassword('');
@@ -409,60 +438,62 @@ export const AccountPage = () => {
           </form>
 
           {/* Saved Vehicles Section */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                {en ? 'Saved vehicles' : 'Xe yêu thích'}
-              </h2>
-              <Link
-                to="/catalog"
-                className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300"
-              >
-                {en ? 'Explore more' : 'Xem thêm xe'}
-              </Link>
-            </div>
-
-            {favoriteModels.length ? (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {favoriteModels.map((model) => (
-                  <Link
-                    key={model.id}
-                    to={`/products/${model.id}`}
-                    className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5 transition hover:border-brand-300 hover:bg-white dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-brand-700 dark:hover:bg-slate-800"
-                  >
-                    <ImageWithFallback
-                      src={model.image ?? ''}
-                      alt={en ? model.nameEn ?? model.name : model.name}
-                      className="size-20 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">
-                        {en ? model.nameEn ?? model.name : model.name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        {model.brand} · {model.year}
-                      </p>
-                      <p className="mt-1.5 text-sm font-semibold text-brand-700 dark:text-brand-300">
-                        {formatVnd(model.basePrice, language)}
-                      </p>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center dark:border-slate-700">
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {en ? 'You have not saved any vehicles yet.' : 'Bạn chưa lưu mẫu xe yêu thích nào.'}
-                </p>
+          {isCustomer && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  {en ? 'Saved vehicles' : 'Xe yêu thích'}
+                </h2>
                 <Link
                   to="/catalog"
-                  className="mt-3 inline-flex min-h-10 items-center rounded-xl bg-brand-700 px-4 text-xs font-semibold text-white hover:bg-brand-800"
+                  className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300"
                 >
-                  {en ? 'Browse catalog' : 'Khám phá danh mục'}
+                  {en ? 'Explore more' : 'Xem thêm xe'}
                 </Link>
               </div>
-            )}
-          </section>
+
+              {favoriteModels.length ? (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {favoriteModels.map((model) => (
+                    <Link
+                      key={model.id}
+                      to={`/products/${model.id}`}
+                      className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5 transition hover:border-brand-300 hover:bg-white dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-brand-700 dark:hover:bg-slate-800"
+                    >
+                      <ImageWithFallback
+                        src={model.image ?? ''}
+                        alt={en ? model.nameEn ?? model.name : model.name}
+                        className="size-20 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">
+                          {en ? model.nameEn ?? model.name : model.name}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {model.brand} · {model.year}
+                        </p>
+                        <p className="mt-1.5 text-sm font-semibold text-brand-700 dark:text-brand-300">
+                          {formatVnd(model.basePrice, language)}
+                        </p>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center dark:border-slate-700">
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {en ? 'You have not saved any vehicles yet.' : 'Bạn chưa lưu mẫu xe yêu thích nào.'}
+                  </p>
+                  <Link
+                    to="/catalog"
+                    className="mt-3 inline-flex min-h-10 items-center rounded-xl bg-brand-700 px-4 text-xs font-semibold text-white hover:bg-brand-800"
+                  >
+                    {en ? 'Browse catalog' : 'Khám phá danh mục'}
+                  </Link>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </div>
     </div>
