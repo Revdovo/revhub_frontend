@@ -522,12 +522,29 @@ export function ChatWidget() {
                       )}
 
                       {/* Recommendations cards */}
-                      {!isUser && parsed?.recommendations && parsed.recommendations.length > 0 && (
-                        <div className="mt-3 space-y-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                            Gợi ý phù hợp cho bạn:
-                          </span>
-                          {parsed.recommendations.slice(0, 3).map((m) => (
+                      {!isUser && (() => {
+                        const validRecommendations = (parsed?.recommendations ?? []).filter((m) => {
+                          const tier = String(m?.fitTier ?? '').toUpperCase();
+                          if (!tier || tier === 'UNKNOWN') return false;
+                          const fit = m?.fitAssessment;
+                          if (fit) {
+                            if (
+                              fit.stopReach?.status === 'INSUFFICIENT_DATA' ||
+                              fit.seatedPosture?.status === 'INSUFFICIENT_DATA' ||
+                              fit.handling?.status === 'INSUFFICIENT_DATA'
+                            ) {
+                              return false;
+                            }
+                          }
+                          return true;
+                        });
+                        if (validRecommendations.length === 0) return null;
+                        return (
+                          <div className="mt-3 space-y-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">
+                              Gợi ý phù hợp cho bạn:
+                            </span>
+                            {validRecommendations.slice(0, 3).map((m) => (
                             <div
                               key={m.productModelId || m.name}
                               className="group rounded-xl border border-slate-200 bg-white p-2.5 shadow-xs transition hover:border-brand-400 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-brand-600"
@@ -588,8 +605,9 @@ export function ChatWidget() {
                               </div>
                             </div>
                           ))}
-                        </div>
-                      )}
+                          </div>
+                        );
+                      })()}
 
                       {/* Human Handoff Card */}
                       {!isUser && parsed?.handoff?.required && chatStatus === 'WAITING_FOR_SELLER' && <div className="mt-2 rounded-lg bg-amber-100 px-2.5 py-2 text-[11px] text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">Đang kết nối bạn với nhân viên. Bạn có thể tiếp tục nhắn tại đây.</div>}

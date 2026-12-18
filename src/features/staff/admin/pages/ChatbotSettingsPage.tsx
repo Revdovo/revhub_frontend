@@ -21,7 +21,7 @@ type ProviderIssue = 'AUTH' | 'ENDPOINT' | 'QUOTA' | 'UPSTREAM' | 'DNS' | 'TLS' 
 type Models = { configured: boolean; models: Array<{ id: string; name: string }>; providerErrorCode?: ProviderIssue; providerErrorDetail?: string };
 
 const PROVIDERS: Array<{ id: Provider; label: string }> = [
-  { id: 'google', label: 'Google AI Studio / Gemini API' },
+  { id: 'google', label: 'Google Gemini API' },
   { id: 'openrouter', label: 'OpenRouter / Proxy tương thích OpenAI' },
   { id: 'mock', label: 'Mock offline (Nội bộ & Test)' },
 ];

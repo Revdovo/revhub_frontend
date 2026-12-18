@@ -1,4 +1,4 @@
-# RevHub prototype
+# RevHub
 
 RevHub is a mobile-first motorbike marketplace built with React, TypeScript, Tailwind CSS and Vite. Customer, seller, and admin workflows use the sibling NestJS API and its Supabase database.
 
@@ -26,6 +26,5 @@ Checkout creates a pending reservation and collects the deposit through the back
 
 - `npm run lint` runs the TypeScript check.
 - `npm run build` creates a production bundle.
-- `npm run test:chatbot-status` checks that the chatbot UI requires explicit backend enablement.
-
-See [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) for the frontend and backend code layout.
+- `npm test` runs unit tests.
+- `npm run test:integration` runs frontend integration tests.
