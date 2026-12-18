@@ -46,8 +46,8 @@ export interface StaffServices {
     list(filters?: InventoryFilters): Promise<IndividualVehicle[]>;
     listPage(filters?: InventoryFilters): Promise<InventoryPageResult>;
     byVin(vin: string): Promise<IndividualVehicle | null>;
-    create(input: Omit<IndividualVehicle, 'id'>): Promise<IndividualVehicle>;
-    update(vehicleId: string, patch: Partial<IndividualVehicle>): Promise<IndividualVehicle>;
+    create(input: Omit<IndividualVehicle, 'id'> & { variantId?: string }): Promise<IndividualVehicle>;
+    update(vehicleId: string, patch: Partial<IndividualVehicle> & { variantId?: string }): Promise<IndividualVehicle>;
     deactivate(vehicleId: string): Promise<void>;
   };
   holds: {
@@ -56,6 +56,7 @@ export interface StaffServices {
     byId(holdId: string): Promise<StaffDemoData['holds'][number] | null>;
     create(input: HoldInput): Promise<StaffDemoData['holds'][number]>;
     extend(holdId: string, additionalHours?: number): Promise<StaffDemoData['holds'][number]>;
+    convertToOrder(holdId: string, input?: { province?: string; paperworkPackage?: 'SELF' | 'FULL'; identityNumber?: string }): Promise<OrderBooking>;
     release(holdId: string): Promise<void>;
   };
   crm: {
@@ -66,10 +67,11 @@ export interface StaffServices {
     list(filters?: OrderFilters): Promise<OrderBooking[]>;
     byId(id: string): Promise<OrderBooking | null>;
     updateStatus(id: string, nextStatus: OrderBooking['status'], reason?: string): Promise<OrderBooking>;
+    scheduleAppointment(id: string, startsAt: string): Promise<OrderBooking>;
     recordBalancePayment(id: string, idempotencyKey: string): Promise<OrderBooking>;
     cancelOrRefundDemo(id: string, input: { reason: string }): Promise<OrderBooking>;
   };
-  products: { list(query?: string): Promise<MotorbikeModel[]>; incomplete(query?: string): Promise<IncompleteProduct[]>; byId(id: string): Promise<MotorbikeModel | null>; update(id: string, patch: ProductPatch): Promise<MotorbikeModel>; uploadImages(id: string, files: File[]): Promise<ProductImageUploadResult> };
+  products: { list(query?: string): Promise<MotorbikeModel[]>; incomplete(query?: string): Promise<IncompleteProduct[]>; byId(id: string): Promise<MotorbikeModel | null>; update(id: string, patch: ProductPatch): Promise<MotorbikeModel>; uploadImages(id: string, files: File[]): Promise<ProductImageUploadResult>; deleteImage(id: string, imageId: string): Promise<{ deleted: boolean }> };
   staff: {
     list(): Promise<StaffDemoData['staffAccounts']>;
     create(input: { name: string; email: string; phone: string; department?: string }): Promise<StaffDemoData['staffAccounts'][number]>;

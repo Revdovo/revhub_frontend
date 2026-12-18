@@ -21,7 +21,7 @@ type ProviderIssue = 'AUTH' | 'ENDPOINT' | 'QUOTA' | 'UPSTREAM' | 'DNS' | 'TLS' 
 type Models = { configured: boolean; models: Array<{ id: string; name: string }>; providerErrorCode?: ProviderIssue; providerErrorDetail?: string };
 
 const PROVIDERS: Array<{ id: Provider; label: string }> = [
-  { id: 'google', label: 'Google AI Studio / Gemini API' },
+  { id: 'google', label: 'Google Gemini API' },
   { id: 'openrouter', label: 'OpenRouter / Proxy tương thích OpenAI' },
   { id: 'mock', label: 'Mock offline (Nội bộ & Test)' },
 ];
@@ -64,6 +64,8 @@ export function ChatbotSettingsPage() {
   const [models, setModels] = useState<Models['models']>([]);
   const [modelsError, setModelsError] = useState('');
   const [model, setModel] = useState('mock');
+  const [temperature, setTemperature] = useState(0.3);
+  const [maxOutputTokens, setMaxOutputTokens] = useState(1024);
 
   // Model Fallback
   const [fallbackProvider, setFallbackProvider] = useState<Provider | ''>('');
@@ -72,6 +74,7 @@ export function ChatbotSettingsPage() {
   const [fallbackModel, setFallbackModel] = useState('');
 
   const [status, setStatus] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
   const [runtimeReaderConfigured, setRuntimeReaderConfigured] = useState<boolean | null>(null);
   const [runtimeReaderIssue, setRuntimeReaderIssue] = useState<RuntimeReaderIssue>(null);
@@ -84,6 +87,8 @@ export function ChatbotSettingsPage() {
 
     setProvider(result.settings.provider);
     setModel(result.settings.model_id);
+    setTemperature(result.settings.temperature);
+    setMaxOutputTokens(result.settings.max_output_tokens);
 
     setThinkingProvider(result.settings.thinking_provider ?? 'mock');
     setThinkingModel(result.settings.thinking_model_id ?? 'mock');
@@ -93,7 +98,7 @@ export function ChatbotSettingsPage() {
   };
 
   useEffect(() => {
-    void load().catch((error) => setStatus(errorMessage(error, 'Không thể tải cài đặt chatbot. Hãy xác nhận migration đã được chạy.')));
+    void load().catch((error) => setSaveError(errorMessage(error, 'Không thể tải cài đặt chatbot. Hãy xác nhận migration đã được chạy.')));
   }, []);
 
   // Fetch models for Thinking Provider
@@ -104,7 +109,7 @@ export function ChatbotSettingsPage() {
       if (!active) return;
       setThinkingModels(r.models);
       setThinkingModelsError(r.providerErrorCode ? `${ISSUE_MESSAGES[r.providerErrorCode]}${r.providerErrorDetail ? ` (${r.providerErrorDetail})` : ''}` : !r.configured ? 'Provider chưa được cấu hình trên backend.' : '');
-      setThinkingModel((current) => current || r.models[0]?.id || 'mock');
+      setThinkingModel((current) => current || r.models[0]?.id || (thinkingProvider === 'mock' ? 'mock' : ''));
     }).catch((error) => {
       if (active) {
         setThinkingModels([]);
@@ -122,7 +127,7 @@ export function ChatbotSettingsPage() {
       if (!active) return;
       setModels(r.models);
       setModelsError(r.providerErrorCode ? `${ISSUE_MESSAGES[r.providerErrorCode]}${r.providerErrorDetail ? ` (${r.providerErrorDetail})` : ''}` : !r.configured ? 'Provider chưa được cấu hình trên backend. Kiểm tra env và khởi động lại backend.' : '');
-      setModel((current) => current || r.models[0]?.id || '');
+      setModel((current) => current || r.models[0]?.id || (provider === 'mock' ? 'mock' : ''));
     }).catch((error) => {
       if (active) {
         setModels([]);
@@ -145,7 +150,7 @@ export function ChatbotSettingsPage() {
       if (!active) return;
       setFallbackModels(r.models);
       setFallbackModelsError(r.providerErrorCode ? `${ISSUE_MESSAGES[r.providerErrorCode]}${r.providerErrorDetail ? ` (${r.providerErrorDetail})` : ''}` : !r.configured ? 'Provider chưa được cấu hình trên backend. Kiểm tra env và khởi động lại backend.' : '');
-      setFallbackModel((current) => current || r.models[0]?.id || '');
+      setFallbackModel((current) => current || r.models[0]?.id || (fallbackProvider === 'mock' ? 'mock' : ''));
     }).catch((error) => {
       if (active) {
         setFallbackModels([]);
@@ -158,6 +163,8 @@ export function ChatbotSettingsPage() {
   const save = async () => {
     if (!settings) return;
     setSaving(true);
+    setSaveError('');
+    setStatus('');
     try {
       const result = await api<{ settings: Settings }>('/admin/chatbot/settings', {
         method: 'PUT',
@@ -165,19 +172,21 @@ export function ChatbotSettingsPage() {
           version: settings.version,
           enabled: settings.enabled,
           provider,
-          modelId: model,
-          temperature: settings.temperature,
-          maxOutputTokens: settings.max_output_tokens,
+          modelId: model.trim(),
+          temperature,
+          maxOutputTokens,
           fallbackProvider: fallbackProvider || null,
-          fallbackModelId: fallbackProvider ? fallbackModel : null,
+          fallbackModelId: fallbackProvider ? fallbackModel.trim() : null,
           thinkingProvider,
-          thinkingModelId: thinkingModel || null,
+          thinkingModelId: thinkingModel.trim() || null,
         }),
       });
       setSettings(result.settings);
+      setTemperature(result.settings.temperature);
+      setMaxOutputTokens(result.settings.max_output_tokens);
       setStatus('Đã lưu thành công cài đặt hệ thống 2-Stage Model (Thinking + Generation).');
     } catch (error) {
-      setStatus(errorMessage(error, 'Lưu thất bại. Tải lại trang nếu có xung đột phiên bản.'));
+      setSaveError(errorMessage(error, 'Lưu thất bại. Tải lại trang nếu có xung đột phiên bản.'));
     } finally {
       setSaving(false);
     }
@@ -220,7 +229,7 @@ export function ChatbotSettingsPage() {
     <div className="mx-auto max-w-4xl space-y-6 p-6">
       <header className="border-b border-slate-200 pb-4 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-700 text-white shadow-md">
             <Brain size={22} />
           </div>
           <div>
@@ -237,7 +246,7 @@ export function ChatbotSettingsPage() {
           <div className="flex items-center justify-between rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
             <div>
               <strong className="block text-sm font-semibold text-slate-900 dark:text-white">Trạng thái hoạt động</strong>
-              <span className="text-xs text-slate-500">Bật/tắt trợ lý tư vấn trên toàn bộ website</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">Bật/tắt trợ lý tư vấn trên toàn bộ website</span>
             </div>
             <label className="relative inline-flex cursor-pointer items-center">
               <input
@@ -247,7 +256,7 @@ export function ChatbotSettingsPage() {
                 onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
                 className="peer sr-only"
               />
-              <div className="peer h-6 w-11 rounded-full bg-slate-300 peer-checked:bg-blue-600 peer-focus:outline-none dark:bg-slate-700"></div>
+              <div className="relative h-6 w-11 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-xs after:transition-transform after:content-[''] peer-checked:bg-brand-700 peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 dark:bg-slate-700" />
               <span className="ml-3 text-sm font-medium">{settings.enabled ? 'Đang bật' : 'Đang tắt'}</span>
             </label>
           </div>
@@ -275,31 +284,57 @@ export function ChatbotSettingsPage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 pt-2">
-              {providerSelect(thinkingProvider, setThinkingProvider, 'Nhà cung cấp cho Thinking')}
+              {providerSelect(thinkingProvider, (next) => { setThinkingProvider(next); setThinkingModel(''); }, 'Nhà cung cấp cho Thinking')}
               {modelSelect(thinkingModel, setThinkingModel, thinkingModels, 'Model ID Thinking', 'thinking-models', 'Ví dụ: gemini-2.0-flash-thinking-exp hoặc mock')}
             </div>
             {thinkingModelsError && <p className="mt-2 text-xs text-amber-600">{thinkingModelsError}</p>}
           </div>
 
           {/* STAGE 2: GENERATION / PRIMARY MODEL */}
-          <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-5 dark:border-blue-900/50 dark:bg-blue-950/20">
+          <div className="rounded-2xl border border-brand-200 bg-brand-50/50 p-5 dark:border-brand-900/50 dark:bg-brand-950/30">
             <div className="mb-3 flex items-start gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white">
                 <MessageSquare size={18} />
               </div>
               <div>
-                <h3 className="font-semibold text-blue-950 dark:text-blue-200">
+                <h3 className="font-semibold text-brand-950 dark:text-brand-200">
                   Bước 2: Model Chính (Tạo nội dung chat tư vấn người mua)
                 </h3>
-                <p className="mt-0.5 text-xs text-blue-800/80 dark:text-blue-300/80">
+                <p className="mt-0.5 text-xs text-brand-800/80 dark:text-brand-300/80">
                   Model này đọc prompt ban đầu + lập luận từ Model Thinking + Dữ liệu xe thực tế được trả về từ Tool Execution để tạo ra nội dung tư vấn chuẩn xác 100%, bọc trong các tag XML.
                 </p>
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 pt-2">
-              {providerSelect(provider, setProvider, 'Nhà cung cấp cho Model Chính')}
+              {providerSelect(provider, (next) => { setProvider(next); setModel(''); }, 'Nhà cung cấp cho Model Chính')}
               {modelSelect(model, setModel, models, 'Model ID Chính', 'primary-models', 'Ví dụ: pg-gemini-4-hydrogen hoặc gemini-1.5-flash')}
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Nhiệt độ (Temperature: 0 – 2)
+                <input
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  value={Number.isNaN(temperature) ? '' : temperature}
+                  onChange={(e) => setTemperature(e.target.value === '' ? NaN : Number(e.target.value))}
+                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white p-2.5 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800"
+                />
+              </label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Giới hạn Token đầu ra (32 – 2048)
+                <input
+                  type="number"
+                  min={32}
+                  max={2048}
+                  step={32}
+                  value={Number.isNaN(maxOutputTokens) ? '' : maxOutputTokens}
+                  onChange={(e) => setMaxOutputTokens(e.target.value === '' ? NaN : Number(e.target.value))}
+                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white p-2.5 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-800"
+                />
+              </label>
             </div>
             {modelsError && <p className="mt-2 text-xs text-amber-600">{modelsError}</p>}
           </div>
@@ -316,7 +351,10 @@ export function ChatbotSettingsPage() {
                 Provider Fallback
                 <select
                   value={fallbackProvider}
-                  onChange={(e) => setFallbackProvider(e.target.value as Provider | '')}
+                  onChange={(e) => {
+                    setFallbackProvider(e.target.value as Provider | '');
+                    setFallbackModel('');
+                  }}
                   className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white p-2.5 text-sm dark:border-slate-700 dark:bg-slate-800"
                 >
                   <option value="">Tắt fallback</option>
@@ -338,9 +376,19 @@ export function ChatbotSettingsPage() {
               Tất cả API Key được bảo mật an toàn trên backend server.
             </p>
             <button
-              disabled={saving || !model || (!!fallbackProvider && !fallbackModel)}
+              disabled={
+                saving ||
+                !model.trim() ||
+                (!!fallbackProvider && !fallbackModel.trim()) ||
+                Number.isNaN(temperature) ||
+                temperature < 0 ||
+                temperature > 2 ||
+                !Number.isInteger(maxOutputTokens) ||
+                maxOutputTokens < 32 ||
+                maxOutputTokens > 2048
+              }
               onClick={() => void save()}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-50"
             >
               <Sparkles size={16} />
               {saving ? 'Đang lưu cấu hình…' : 'Lưu cài đặt 2-Stage AI'}
@@ -349,10 +397,19 @@ export function ChatbotSettingsPage() {
         </section>
       )}
 
+      {saveError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800 shadow-sm dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+        >
+          {saveError}
+        </div>
+      )}
+
       {status && (
         <div
           role="status"
-          className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm font-medium text-blue-900 shadow-sm dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900 shadow-sm dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
         >
           {status}
         </div>

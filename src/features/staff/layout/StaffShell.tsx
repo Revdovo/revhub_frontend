@@ -12,6 +12,7 @@ const TITLE_BY_PATH: Array<[string, TranslationKey]> = [
   ['/staff/seller/today', 'staffToday'],
   ['/staff/seller/chats', 'staffChats'],
   ['/staff/seller/inventory', 'staffInventory'],
+  ['/staff/seller/holds', 'staffInventory'],
   ['/staff/seller/customers', 'staffCustomers'],
   ['/staff/seller/orders', 'staffOrders'],
 
@@ -23,10 +24,13 @@ const TITLE_BY_PATH: Array<[string, TranslationKey]> = [
   ['/staff/admin/incomplete-products', 'staffIncompleteProducts'],
   ['/staff/admin/customers', 'staffCustomers'],
   ['/staff/admin/leads', 'staffLeads'],
+  ['/staff/admin/test-rides', 'staffTestRides'],
+  ['/staff/admin/refunds', 'staffRefunds'],
   ['/staff/admin/staff', 'staffTeam'],
   ['/staff/admin/approvals', 'staffApprovals'],
   ['/staff/admin/activity', 'staffActivity'],
   ['/staff/admin/settings', 'staffSettings'],
+  ['/staff/admin/chatbot', 'staffChatbotSettings'],
 ];
 
 export const StaffShell = () => {
@@ -82,7 +86,7 @@ export const StaffWelcomePage = () => {
   return (
     <main className="grid min-h-dvh place-items-center bg-slate-50 px-4 dark:bg-slate-950">
       <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-blue-700 text-xl font-black text-white">
+        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-brand-800 text-xl font-black text-white">
           R
         </span>
 
@@ -92,21 +96,21 @@ export const StaffWelcomePage = () => {
 
         <p className="mt-2 text-sm leading-6 text-slate-500">
           {en
-            ? 'This workspace is for RevHub sellers and administrators. Select a demo staff role to continue.'
-            : 'Không gian này dành cho nhân viên bán hàng và quản trị RevHub. Hãy chọn vai trò demo để tiếp tục.'}
+            ? 'This workspace is for RevHub sellers and administrators. Sign in with a staff account to continue.'
+            : 'Không gian này dành cho nhân viên bán hàng và quản trị RevHub. Hãy đăng nhập bằng tài khoản nhân viên để tiếp tục.'}
         </p>
 
         <button
           type="button"
           onClick={() => setActiveModal('login')}
-          className="mt-6 h-11 w-full rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800"
+          className="mt-6 h-11 w-full rounded-xl bg-brand-700 px-4 text-sm font-semibold text-white transition hover:bg-brand-800"
         >
           {TRANSLATIONS[language].staffChooseDemoRole}
         </button>
 
         <Link
           to="/"
-          className="mt-4 inline-block text-sm font-semibold text-blue-700"
+          className="mt-4 inline-block text-sm font-semibold text-brand-700 dark:text-brand-300"
         >
           {TRANSLATIONS[language].staffBackToShop}
         </Link>

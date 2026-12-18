@@ -25,7 +25,10 @@ const orderFrom = (row: Row): OrderBooking => {
   const productImages = model.product_images ?? [];
   const appointment = (row.appointments ?? []).find((entry: Row) => entry.status === 'SCHEDULED');
   const holdExpiry = row.order_items?.[0]?.vehicle?.vehicle_holds?.find((hold: Row) => hold.status === 'ACTIVE')?.expires_at;
-  return { id: row.id, orderCode: row.order_code, userId: row.buyer_id, userName: snapshot.fullName ?? '', userPhone: snapshot.phone ?? '', userCccd: snapshot.identityNumber ? `••••••${String(snapshot.identityNumber).slice(-4)}` : '', province: snapshot.province ?? '', deliveryAddress: snapshot.deliveryAddress, vehicleModelId: item.product_id ?? model.id ?? item.vehicle?.product_variants?.product_model_id ?? '', vehicleModelName: item.product_name_snapshot ?? model.name ?? '', vehicleImage: productImages[0]?.source_url ?? '', color: String(variant.color ?? item.vehicle?.product_variants?.color ?? '').trim(), vinNumber: item.vehicle?.vin ?? undefined, status: row.status, deliveryMethod: snapshot.deliveryMethod ?? 'STORE', paperworkPackage: snapshot.paperworkPackage ?? 'FULL', basePrice: Number(item.base_price ?? 0), registrationFee: Number(fees.registration ?? 0), licensePlateFee: Number(fees.licensePlate ?? 0), insuranceFee: Number(fees.insurance ?? 0), deliveryFee: Number(fees.delivery ?? 0), serviceFee: Number(fees.service ?? 0), totalPrice: Number(row.total_amount ?? item.total_amount ?? 0), depositAmount: Number(row.deposit_amount ?? 0), remainingBalance: Math.max(0, Number(row.total_amount ?? item.total_amount ?? 0) - Number(row.deposit_amount ?? 0)), createdAt: row.created_at, appointmentDate: appointment?.starts_at, holdExpiresAt: holdExpiry, reviewSubmitted: Array.isArray(row.reviews) && row.reviews.length > 0 };
+  const latestRefund = Array.isArray(row.deposit_refund_requests) && row.deposit_refund_requests.length
+    ? [...row.deposit_refund_requests].sort((a: Row, b: Row) => String(b.created_at).localeCompare(String(a.created_at)))[0]
+    : undefined;
+  return { id: row.id, orderCode: row.order_code, userId: row.buyer_id, userName: snapshot.fullName ?? '', userPhone: snapshot.phone ?? '', userCccd: snapshot.identityNumber ? `••••••${String(snapshot.identityNumber).slice(-4)}` : '', province: snapshot.province ?? '', deliveryAddress: snapshot.deliveryAddress, vehicleModelId: item.product_id ?? model.id ?? item.vehicle?.product_variants?.product_model_id ?? '', vehicleModelName: item.product_name_snapshot ?? model.name ?? '', vehicleImage: productImages[0]?.source_url ?? '', color: String(variant.color ?? item.vehicle?.product_variants?.color ?? '').trim(), vinNumber: item.vehicle?.vin ?? undefined, status: row.status, deliveryMethod: snapshot.deliveryMethod ?? 'STORE', paperworkPackage: snapshot.paperworkPackage ?? 'FULL', basePrice: Number(item.base_price ?? 0), registrationFee: Number(fees.registration ?? 0), licensePlateFee: Number(fees.licensePlate ?? 0), insuranceFee: Number(fees.insurance ?? 0), deliveryFee: Number(fees.delivery ?? 0), serviceFee: Number(fees.service ?? 0), totalPrice: Number(row.total_amount ?? item.total_amount ?? 0), depositAmount: Number(row.deposit_amount ?? 0), remainingBalance: Math.max(0, Number(row.total_amount ?? item.total_amount ?? 0) - Number(row.deposit_amount ?? 0)), createdAt: row.created_at, appointmentDate: appointment?.starts_at, holdExpiresAt: holdExpiry, reviewSubmitted: Array.isArray(row.reviews) && row.reviews.length > 0, refundRequest: latestRefund ? { id: latestRefund.id, status: latestRefund.status, reason: latestRefund.reason, failureReason: latestRefund.failure_reason ?? null, createdAt: latestRefund.created_at } : undefined };
 };
 const mapFailure = (error: unknown): never => {
   if (error && typeof error === 'object' && 'code' in error && ['VALIDATION', 'NOT_FOUND', 'UNAVAILABLE', 'TEMPORARY'].includes(String((error as { code: string }).code))) throw error;
@@ -47,8 +50,9 @@ export const createApiCustomerServices = (language: CustomerServices['language']
       if (filters.query) query.set('q', filters.query);
       if (filters.brand) query.set('brand', filters.brand);
       if (filters.category) query.set('category', filters.category);
+      if (filters.minListedPrice) query.set('minPrice', String(filters.minListedPrice));
       if (filters.maxListedPrice) query.set('maxPrice', String(filters.maxListedPrice));
-      const pageSize = filters.pageSize ?? 1000;
+      const pageSize = Math.min(filters.pageSize ?? 100, 100);
       query.set('pageSize', String(pageSize));
 
       const cacheKey = query.toString();
@@ -121,15 +125,22 @@ export const createApiCustomerServices = (language: CustomerServices['language']
         return { order, paymentUrl: result.paymentUrl, paymentMode: result.paymentMode };
     })()),
   },
-  payments: { completeLocalDemo: async (orderId, result) => call(api(`/payments/orders/${orderId}/local-result?result=${result}`, { method: 'POST' }).then(() => undefined)) },
+  payments: {
+    completeLocalDemo: async (orderId, result) => call(api(`/payments/orders/${orderId}/local-result?result=${result}`, { method: 'POST' }).then(() => undefined)),
+    verifyCheckoutSession: async (orderId, sessionId) => call((async () => {
+      const query = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : '';
+      return api<{ status: OrderBooking['status']; settled: boolean; paymentStatus?: string }>(`/payments/orders/${orderId}/verify${query}`, { method: 'POST' });
+    })()),
+  },
   orders: {
     list: async () => call((async () => (await api<{ data: Row[] }>('/customer/orders')).data.map(orderFrom))()),
     byId: async (id) => call((async () => { try { return orderFrom(await api<Row>(`/customer/orders/${id}`)); } catch (error) { if (error instanceof ApiError && error.status === 404) return null; throw error; } })()),
     cancelPendingPayment: async (id) => call(api(`/customer/orders/${id}/payment/cancel`, { method: 'PATCH' }).then(() => undefined)),
+    resumePayment: async (id) => call((async () => { const res = await api<{ url?: string; mode?: 'stripe' | 'local'; settled?: boolean }>(`/payments/orders/${id}/session`, { method: 'POST' }); return { paymentUrl: res.url, paymentMode: res.mode, settled: res.settled }; })()),
     scheduleAppointment: async (id, startsAt) => call((async () => { await api(`/customer/orders/${id}/appointment`, { method: 'PUT', body: JSON.stringify({ startsAt }) }); return orderFrom(await api<Row>(`/customer/orders/${id}`)); })()),
   },
   reviews: {
-    byModel: async (id) => call((async () => (await api<Row[]>(`/catalog/models/${id}/reviews`)).map((review) => ({ id: review.id, modelId: review.product_model_id ?? id, userName: '', avatar: '', ratingFuel: Number(review.rating_fuel), ratingComfort: Number(review.rating_comfort), comment: review.comment, date: review.created_at, lang: review.language } satisfies VehicleReview)))()),
+    byModel: async (id) => call((async () => (await api<Row[]>(`/catalog/models/${id}/reviews`)).map((review) => ({ id: review.id, modelId: review.product_model_id ?? id, userName: review.user_name ?? 'Khách hàng RevHub', avatar: '', ratingFuel: Number(review.rating_fuel), ratingComfort: Number(review.rating_comfort), comment: review.comment, date: review.created_at, lang: review.language } satisfies VehicleReview)))()),
     submit: (review, orderId) => call(api('/customer/reviews', { method: 'POST', body: JSON.stringify({ productModelId: review.modelId, orderId, ratingFuel: review.ratingFuel, ratingComfort: review.ratingComfort, comment: review.comment, language: review.lang ?? language }) }).then(() => undefined)),
   },
   account: {

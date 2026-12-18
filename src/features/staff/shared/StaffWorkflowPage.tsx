@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import { useApp } from '../../../context/AppContext';
+import { ImageWithFallback } from '../../../components/ui/ImageWithFallback';
 import { useStaffServices } from '../../../services/staff/useStaffServices';
 import {
   formatDateTime,
@@ -21,7 +22,6 @@ import {
   formatVehicleColor,
 } from '../../../utils/formatters';
 import { TRANSLATIONS } from '../../../utils/translations';
-import type { ProductImageUploadResult, ProductPatch } from '../../../services/staff/contracts';
 import type {
   ActivityEvent,
   CrmLead,
@@ -35,135 +35,22 @@ import type {
   StaffAccount,
   SystemConfig,
 } from '../../../types';
+import {
+  PANEL_STYLE,
+  getActivityLabel,
+  getStaffFailureText,
+  getStatusName,
+  type StaffActionField,
+  type StaffActionForm,
+  type StaffRow as Row,
+} from './staffLabels';
+import { OrderProgress, Stat } from './components/OrderProgress';
+import { CustomerHistory } from './components/CustomerHistory';
+import { SettingsPanel } from '../admin/components/SettingsPanel';
+import { ProductEditorDialog } from '../admin/components/ProductEditorDialog';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 
-type Row =
-  | IndividualVehicle
-  | OrderBooking
-  | MotorbikeModel
-  | CrmLead
-  | FollowUpTask
-  | InventoryHold
-  | ActivityEvent
-  | StaffAccount
-  | ExceptionRequest;
-
-interface StaffActionField {
-  key: string;
-  label: string;
-  type?: 'text' | 'email' | 'tel' | 'number' | 'textarea' | 'select' | 'confirm';
-  options?: Array<{ value: string; label: string }>;
-  required?: boolean;
-  value?: string;
-}
-
-interface StaffActionForm {
-  title: string;
-  description?: string;
-  submitLabel: string;
-  fields: StaffActionField[];
-  onSubmit: (values: Record<string, string>) => Promise<void>;
-  danger?: boolean;
-}
-
-const PANEL_STYLE =
-  'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
-
-const STATUS_LABELS: Record<string, { en: string; vi: string }> = {
-  AVAILABLE: { en: 'Available', vi: 'Có sẵn' },
-  RESERVED: { en: 'Held', vi: 'Đang giữ' },
-  SOLD: { en: 'Sold', vi: 'Đã bán' },
-  ACTIVE: { en: 'Active', vi: 'Đang hoạt động' },
-  EXPIRED: { en: 'Expired', vi: 'Hết hạn' },
-  RELEASED: { en: 'Released', vi: 'Đã nhả' },
-  PENDING: { en: 'Pending', vi: 'Đang chờ' },
-  COMPLETED: { en: 'Completed', vi: 'Hoàn tất' },
-  APPROVED: { en: 'Approved', vi: 'Đã duyệt' },
-  REJECTED: { en: 'Rejected', vi: 'Từ chối' },
-  CANCELLED: { en: 'Cancelled', vi: 'Đã hủy' },
-  INACTIVE: { en: 'Inactive', vi: 'Đã ngừng' },
-  HANDOVER_REQUIRED: { en: 'Handover required', vi: 'Cần bàn giao' },
-  CONTACTED: { en: 'Reached customer', vi: 'Đã liên hệ' },
-  CALL_BACK: { en: 'Callback requested', vi: 'Khách hẹn gọi lại' },
-  NO_ANSWER: { en: 'No answer', vi: 'Không nghe máy' },
-  INVALID_PHONE: { en: 'Invalid phone', vi: 'SĐT không hợp lệ' },
-  LOST_CUSTOMER: { en: 'Closed', vi: 'Đã đóng' },
-};
-
-const getStatusName = (status: string, en: boolean) =>
-  STATUS_LABELS[status]?.[en ? 'en' : 'vi'] ?? status;
-
-const getActivityLabel = (action: string, en: boolean) => {
-  const labels: Record<string, [string, string]> = {
-    VEHICLE_HELD: ['Đã giữ xe', 'Vehicle held'],
-    VEHICLE_HOLD_RELEASED: ['Đã nhả xe', 'Vehicle hold released'],
-    ORDER_CANCELLED_DEMO: ['Đã hủy đơn demo', 'Demo order cancelled'],
-    PRODUCT_UPDATED: ['Đã cập nhật sản phẩm', 'Product updated'],
-    INVENTORY_CREATED: ['Đã thêm VIN', 'VIN added'],
-    INVENTORY_UPDATED: ['Đã cập nhật VIN', 'VIN updated'],
-    INVENTORY_REMOVED: ['Đã gỡ VIN', 'VIN removed'],
-    STAFF_CREATED: ['Đã thêm nhân viên', 'Seller added'],
-    STAFF_UPDATED: ['Đã cập nhật nhân viên', 'Seller updated'],
-    STAFF_DEACTIVATED: ['Đã bàn giao nhân viên', 'Seller deactivated'],
-    LEAD_REASSIGNED: ['Đã đổi người phụ trách', 'Customer reassigned'],
-    APPROVAL_REQUESTED: ['Đã gửi yêu cầu duyệt', 'Approval requested'],
-    APPROVAL_APPROVED: ['Đã duyệt yêu cầu', 'Approval approved'],
-    APPROVAL_REJECTED: ['Đã từ chối yêu cầu', 'Approval rejected'],
-    SETTINGS_UPDATED: ['Đã cập nhật cấu hình', 'Settings updated'],
-    CRM_CONTACTED: ['Đã liên hệ khách hàng', 'Customer contacted'],
-    CRM_CALL_BACK: ['Khách yêu cầu gọi lại', 'Callback requested'],
-    CRM_NO_ANSWER: ['Khách chưa nghe máy', 'No answer'],
-    CRM_INVALID_PHONE: ['Đánh dấu số điện thoại lỗi', 'Phone marked invalid'],
-    CRM_LOST_CUSTOMER: ['Đã đóng nhu cầu khách hàng', 'Customer marked lost'],
-  };
-
-  const statusAction = action.match(
-    /^ORDER_(DEPOSITED|DOCS_PROCESSING|READY_FOR_HANDOVER|COMPLETED|CANCELLED)$/
-  );
-
-  return (
-    labels[action]?.[en ? 1 : 0] ??
-    (statusAction
-      ? `${en ? 'Order moved to' : 'Đơn chuyển sang'} ${getStatusName(statusAction[1], en)}`
-      : action.replaceAll('_', ' ').toLowerCase())
-  );
-};
-
-const getStaffFailureText = (cause: unknown, en: boolean, fallback: string) => {
-  const code =
-    typeof cause === 'object' && cause !== null && 'code' in cause
-      ? String((cause as { code: unknown }).code)
-      : '';
-
-  const messages: Record<string, [string, string]> = {
-    VALIDATION: [
-      'Kiểm tra lại các trường bắt buộc và giá trị đã nhập.',
-      'Check the required fields and entered values.',
-    ],
-    NOT_FOUND: [
-      'Không tìm thấy dữ liệu. Hãy tải lại trang.',
-      'The requested record was not found. Refresh the page.',
-    ],
-    FORBIDDEN: [
-      'Tài khoản hiện tại không có quyền thực hiện thao tác này.',
-      'This account is not allowed to perform this action.',
-    ],
-    CONFLICT: [
-      'Dữ liệu đã thay đổi hoặc đang được một đơn/phiên giữ sử dụng. Hãy tải lại và thử lại.',
-      'This record changed or is tied to an active order/hold. Refresh and try again.',
-    ],
-    UNAVAILABLE: [
-      'Dịch vụ demo hiện không khả dụng.',
-      'The demo service is unavailable.',
-    ],
-    TEMPORARY: [
-      'Đã xảy ra lỗi tạm thời. Hãy thử lại.',
-      'A temporary error occurred. Try again.',
-    ],
-  };
-
-  if (messages[code]) return messages[code][en ? 1 : 0];
-  return cause instanceof Error && en ? cause.message : fallback;
-};
+const VIN_REGEX = /^[A-HJ-NPR-Z0-9]{17}$/;
 
 export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => {
   const { language, role, currentUser, models } = useApp();
@@ -191,26 +78,34 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
   const [productEditor, setProductEditor] = useState<MotorbikeModel | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [confirmReleaseHoldId, setConfirmReleaseHoldId] = useState<string | null>(null);
+  const [confirmBalanceOrder, setConfirmBalanceOrder] = useState<OrderBooking | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   // CRM Follow-up State
   const [outcomeTask, setOutcomeTask] = useState<FollowUpTask | null>(null);
   const [outcome, setOutcome] = useState<FollowUpOutcome>('CONTACTED');
   const [callbackDate, setCallbackDate] = useState('');
   const [note, setNote] = useState('');
+  const [outcomeError, setOutcomeError] = useState('');
 
   // Exception / Approvals State
   const [reason, setReason] = useState('');
   const [approvalOpen, setApprovalOpen] = useState(false);
-  const [approvalType, setApprovalType] = useState<'DISCOUNT' | 'HOLD_EXTENSION'>('DISCOUNT');
+  const [approvalType, setApprovalType] = useState<'DISCOUNT' | 'HOLD_EXTENSION'>('HOLD_EXTENSION');
   const [approvalVehicleId, setApprovalVehicleId] = useState('');
   const [approvalAmount, setApprovalAmount] = useState('');
+  const [approvalError, setApprovalError] = useState('');
 
   // Admin Config & Entities
   const [config, setConfig] = useState<SystemConfig | null>(null);
+  const [adminProducts, setAdminProducts] = useState<MotorbikeModel[]>([]);
   const [createVinOpen, setCreateVinOpen] = useState(false);
   const [newVin, setNewVin] = useState('');
   const [newColor, setNewColor] = useState('');
   const [newModelId, setNewModelId] = useState('');
+  const [newVariantId, setNewVariantId] = useState('');
+  const [createVinError, setCreateVinError] = useState('');
   const [createStaffOpen, setCreateStaffOpen] = useState(false);
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
@@ -364,6 +259,15 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
   }, [load]);
 
   useEffect(() => {
+    if (role !== 'ADMIN' || !page.includes('inventory')) return;
+    let active = true;
+    void services.products.list().then((items) => {
+      if (active) setAdminProducts(items);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [services, role, page]);
+
+  useEffect(() => {
     if (role !== 'ADMIN' || !isCrmWorkflow) return;
     let active = true;
     void services.staff.list().then((staff) => {
@@ -385,10 +289,10 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
     try {
       await services.holds.create({
         vehicleId: selected.id,
-        customerName,
-        customerPhone,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
       });
-      setNotice(en ? 'Vehicle held for four hours.' : 'Đã giữ xe trong 4 giờ.');
+      setNotice(en ? 'Vehicle held successfully.' : 'Đã giữ xe thành công.');
       setSelected(null);
       setCustomerName('');
       setCustomerPhone('');
@@ -406,11 +310,15 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
   };
 
   const release = async (holdId: string) => {
+    setConfirmBusy(true);
+    setError('');
     try {
       await services.holds.release(holdId);
       setNotice(en ? 'Hold released.' : 'Đã nhả giữ xe.');
+      setConfirmReleaseHoldId(null);
       await load();
     } catch (cause) {
+      setConfirmReleaseHoldId(null);
       setError(
         getStaffFailureText(
           cause,
@@ -421,6 +329,28 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
         )
       );
       await load();
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  const executeBalancePayment = async (item: OrderBooking) => {
+    setConfirmBusy(true);
+    setError('');
+    try {
+      const keyName = `revhub.dealer-payment.${item.id}`;
+      let key = sessionStorage.getItem(keyName);
+      if (!key) { key = crypto.randomUUID(); sessionStorage.setItem(keyName, key); }
+      await services.orders.recordBalancePayment(item.id, key);
+      sessionStorage.removeItem(keyName);
+      setConfirmBalanceOrder(null);
+      setNotice(en ? 'Dealer balance recorded; order moved to paperwork.' : 'Đã ghi nhận thanh toán tại đại lý; đơn chuyển sang làm giấy tờ.');
+      await load();
+    } catch (cause) {
+      setConfirmBalanceOrder(null);
+      setError(getStaffFailureText(cause, en, en ? 'Could not record payment.' : 'Chưa ghi nhận được khoản thanh toán.'));
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
@@ -564,13 +494,79 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               <span />
             )}
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {item.status === 'AVAILABLE' && role === 'SALE' && (
                 <button
                   onClick={() => setSelected(item)}
                   className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white"
                 >
                   {en ? 'Hold vehicle' : 'Giữ xe'}
+                </button>
+              )}
+              {role === 'ADMIN' && item.status !== 'SOLD' && (
+                <button
+                  onClick={() =>
+                    openActionForm({
+                      title: en ? 'Edit vehicle VIN' : 'Cập nhật số VIN',
+                      description: `${item.modelName} · ${formatVehicleColor(item.color, language)}`,
+                      fields: [
+                        {
+                          key: 'vinNumber',
+                          label: en ? 'VIN (17 characters)' : 'Số khung VIN (17 ký tự)',
+                          type: 'text',
+                          value: item.vinNumber,
+                          required: true,
+                          maxLength: 17,
+                          helper: en ? '17 uppercase alphanumeric characters (excluding I, O, Q).' : '17 ký tự chữ/số in hoa (không dùng I, O, Q).',
+                        },
+                      ],
+                      submitLabel: en ? 'Save VIN' : 'Lưu VIN',
+                      onSubmit: async (values) => {
+                        const cleanVin = values.vinNumber.trim().toUpperCase();
+                        if (!VIN_REGEX.test(cleanVin)) {
+                          throw new Error(en ? 'VIN must be 17 alphanumeric characters (excluding I, O, Q).' : 'Số VIN phải gồm 17 ký tự hợp lệ (không chứa I, O, Q).');
+                        }
+                        await services.inventory.update(item.id, { vinNumber: cleanVin });
+                        setNotice(en ? 'Vehicle VIN updated.' : 'Đã cập nhật số VIN.');
+                        await load();
+                      },
+                    })
+                  }
+                  className="min-h-10 rounded-lg border border-slate-200 px-3 text-xs font-semibold dark:border-slate-700"
+                >
+                  {en ? 'Edit VIN' : 'Sửa VIN'}
+                </button>
+              )}
+              {role === 'ADMIN' && item.status === 'AVAILABLE' && (
+                <button
+                  onClick={() =>
+                    openActionForm({
+                      title: en ? 'Remove vehicle from stock' : 'Gỡ xe khỏi tồn kho',
+                      description: en
+                        ? `VIN ${item.vinNumber}. Vehicles tied to active holds or orders cannot be removed.`
+                        : `VIN ${item.vinNumber}. Xe đang giữ hoặc có đơn mở sẽ không thể gỡ.`,
+                      fields: [
+                        {
+                          key: 'confirm',
+                          label: en
+                            ? 'I understand this removes the vehicle from active showroom stock.'
+                            : 'Tôi hiểu thao tác này sẽ gỡ xe khỏi danh sách tồn kho.',
+                          type: 'confirm',
+                          required: true,
+                        },
+                      ],
+                      submitLabel: en ? 'Remove vehicle' : 'Gỡ xe',
+                      danger: true,
+                      onSubmit: async () => {
+                        await services.inventory.deactivate(item.id);
+                        setNotice(en ? 'Vehicle removed from stock.' : 'Đã gỡ xe khỏi tồn kho.');
+                        await load();
+                      },
+                    })
+                  }
+                  className="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 dark:border-rose-900 dark:text-rose-300"
+                >
+                  {en ? 'Remove' : 'Gỡ xe'}
                 </button>
               )}
               <Link
@@ -588,6 +584,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
 
     // 2. Order Row
     if ('orderCode' in item) {
+      const balanceAmount = item.remainingBalance ?? Math.max(0, item.totalPrice - item.depositAmount);
+      const balanceSettled = ['DOCS_PROCESSING', 'READY_FOR_HANDOVER', 'COMPLETED'].includes(item.status) || balanceAmount === 0;
       const orderBreakdown: Array<[string, number]> = [
         [en ? 'Listed price snapshot' : 'Giá xe tại thời điểm đặt', item.basePrice],
         [en ? 'Registration fee' : 'Phí trước bạ', item.registrationFee],
@@ -627,7 +625,17 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               {item.status === 'PENDING' ? (en ? 'deposit due' : 'cọc cần thanh toán') : (en ? 'deposit paid' : 'đã thanh toán cọc')}
             </span>
           </p>
-          <p className="mt-2 text-sm">{en ? 'Balance due at dealership' : 'Còn phải trả tại đại lý'}: <strong>{formatVnd(item.remainingBalance ?? Math.max(0, item.totalPrice - item.depositAmount), language)}</strong></p>
+          <p className="mt-2 text-sm">
+            {balanceSettled ? (
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                {en ? 'Dealership balance settled' : 'Thanh toán phần còn lại: Đã thu đủ'}
+              </span>
+            ) : (
+              <>
+                {en ? 'Balance due at dealership' : 'Còn phải trả tại đại lý'}: <strong>{formatVnd(balanceAmount, language)}</strong>
+              </>
+            )}
+          </p>
           {item.appointmentDate && <p className="mt-1 text-sm text-slate-600">{en ? 'Appointment' : 'Lịch hẹn'}: {formatDateTime(item.appointmentDate, language)}</p>}
 
           {params.orderId && (
@@ -649,7 +657,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             />
           )}
 
-          {role === 'ADMIN' && !['COMPLETED', 'CANCELLED'].includes(item.status) && (
+          {(role === 'ADMIN' || role === 'SALE') && !['COMPLETED', 'CANCELLED'].includes(item.status) && (
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 disabled={item.status === 'PENDING' || item.status === 'DEPOSITED'}
@@ -669,13 +677,52 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                     setNotice(en ? 'Order status updated.' : 'Đã cập nhật trạng thái đơn.');
                     await load();
                   } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : '');
+                    setError(getStaffFailureText(cause, en, en ? 'Could not update order status.' : 'Không thể cập nhật trạng thái đơn.'));
                   }
                 }}
                 className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white disabled:opacity-40"
               >
                 {en ? 'Advance order' : 'Chuyển bước đơn hàng'}
               </button>
+
+              {['DEPOSITED', 'DOCS_PROCESSING'].includes(item.status) && (
+                <button
+                  onClick={() =>
+                    openActionForm({
+                      title: item.appointmentDate
+                        ? (en ? 'Reschedule handover appointment' : 'Đổi lịch hẹn nhận xe')
+                        : (en ? 'Schedule handover appointment' : 'Đặt lịch hẹn nhận xe'),
+                      description: en
+                        ? 'An active appointment is required before recording dealership balance payment.'
+                        : 'Cần có lịch hẹn hợp lệ trước khi xác nhận thu phần còn lại tại đại lý.',
+                      fields: [
+                        {
+                          key: 'startsAt',
+                          label: en ? 'Appointment date & time' : 'Ngày giờ hẹn tại showroom',
+                          type: 'datetime-local',
+                          required: true,
+                          value: item.appointmentDate ? new Date(Date.parse(item.appointmentDate) - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '',
+                        },
+                      ],
+                      submitLabel: en ? 'Save appointment' : 'Lưu lịch hẹn',
+                      onSubmit: async (values) => {
+                        const ms = Date.parse(values.startsAt);
+                        if (Number.isNaN(ms) || ms <= Date.now()) {
+                          throw new Error(en ? 'Choose a valid future date and time.' : 'Chọn ngày giờ hẹn hợp lệ ở tương lai.');
+                        }
+                        await services.orders.scheduleAppointment(item.id, new Date(ms).toISOString());
+                        setNotice(en ? 'Appointment saved.' : 'Đã cập nhật lịch hẹn.');
+                        await load();
+                      },
+                    })
+                  }
+                  className="min-h-10 rounded-lg border border-blue-200 px-3 text-xs font-semibold text-blue-800 dark:border-blue-900 dark:text-blue-200"
+                >
+                  {item.appointmentDate
+                    ? (en ? 'Reschedule' : 'Đổi lịch hẹn')
+                    : (en ? 'Schedule appointment' : 'Đặt lịch hẹn')}
+                </button>
+              )}
 
               {item.status === 'PENDING' && <button
                 onClick={() =>
@@ -690,13 +737,18 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                         label: en ? 'Cancellation reason' : 'Lý do hủy',
                         type: 'textarea',
                         required: true,
+                        maxLength: 500,
                       },
                     ],
                     submitLabel: en ? 'Cancel pending order' : 'Hủy đơn chờ',
                     danger: true,
                     onSubmit: async (values) => {
+                      const cleanReason = values.reason.trim();
+                      if (cleanReason.length < 3) {
+                        throw new Error(en ? 'Please enter a reason (at least 3 characters).' : 'Vui lòng nhập lý do tối thiểu 3 ký tự.');
+                      }
                       await services.orders.cancelOrRefundDemo(item.id, {
-                        reason: values.reason.trim(),
+                        reason: cleanReason,
                       });
                       setNotice(
                         en
@@ -709,26 +761,14 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                 }
                 className="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700"
               >
-                {en ? 'Cancel demo' : 'Hủy demo'}
+                {en ? 'Cancel order' : 'Hủy đơn'}
               </button>}
             </div>
           )}
 
           {['ADMIN', 'SALE'].includes(role) && item.status === 'DEPOSITED' && (
-            <button onClick={async () => {
-              const amount = item.remainingBalance ?? Math.max(0, item.totalPrice - item.depositAmount);
-              if (!window.confirm(en ? `Record ${formatVnd(amount, language)} received at the dealership?` : `Xác nhận đã thu ${formatVnd(amount, language)} trực tiếp tại đại lý?`)) return;
-              try {
-                const keyName = `revhub.dealer-payment.${item.id}`;
-                let key = sessionStorage.getItem(keyName);
-                if (!key) { key = crypto.randomUUID(); sessionStorage.setItem(keyName, key); }
-                await services.orders.recordBalancePayment(item.id, key);
-                sessionStorage.removeItem(keyName);
-                setNotice(en ? 'Dealer balance recorded; order moved to paperwork.' : 'Đã ghi nhận thanh toán tại đại lý; đơn chuyển sang làm giấy tờ.');
-                await load();
-              } catch (cause) { setError(getStaffFailureText(cause, en, en ? 'Could not record payment.' : 'Chưa ghi nhận được khoản thanh toán.')); }
-            }} className="mt-3 min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white">
-              {en ? `Record dealership balance · ${formatVnd(item.remainingBalance ?? Math.max(0, item.totalPrice - item.depositAmount), language)}` : `Ghi nhận số dư tại đại lý · ${formatVnd(item.remainingBalance ?? Math.max(0, item.totalPrice - item.depositAmount), language)}`}
+            <button onClick={() => setConfirmBalanceOrder(item)} className="mt-3 min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white">
+              {en ? `Record dealership balance · ${formatVnd(balanceAmount, language)}` : `Ghi nhận số dư tại đại lý · ${formatVnd(balanceAmount, language)}`}
             </button>
           )}
         </article>
@@ -742,7 +782,11 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           key={item.id}
           className={`${PANEL_STYLE} flex flex-wrap items-center gap-4 p-4`}
         >
-          <img src={item.image} alt="" className="size-16 rounded-xl object-cover" />
+          <ImageWithFallback
+            src={item.image ?? ''}
+            alt=""
+            className="size-16 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800"
+          />
           <div className="min-w-0 flex-1">
             <p className="font-semibold">
               {language === 'en' ? item.nameEn || item.name : item.name}
@@ -843,7 +887,13 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                       );
                       await load();
                     } catch (cause) {
-                      setError(cause instanceof Error ? cause.message : '');
+                      setError(
+                        getStaffFailureText(
+                          cause,
+                          en,
+                          en ? 'Could not reassign customer.' : 'Không thể bàn giao khách hàng.'
+                        )
+                      );
                     }
                   }}
                   className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white disabled:opacity-40"
@@ -871,18 +921,25 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               </p>
             </div>
 
-            <button
-              onClick={() => {
-                setOutcomeTask(item);
-                setOutcome('CONTACTED');
-                setCallbackDate('');
-                setNote('');
-              }}
-              className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white"
-            >
-              <Check className="mr-1 inline size-3.5" />
-              {en ? 'Record' : 'Ghi nhận'}
-            </button>
+            {item.status === 'COMPLETED' ? (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                {getStatusName(item.status, en)}
+              </span>
+            ) : (
+              <button
+                onClick={() => {
+                  setOutcomeTask(item);
+                  setOutcome('CONTACTED');
+                  setCallbackDate('');
+                  setNote('');
+                  setOutcomeError('');
+                }}
+                className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white"
+              >
+                <Check className="mr-1 inline size-3.5" />
+                {en ? 'Record' : 'Ghi nhận'}
+              </button>
+            )}
           </div>
         </article>
       );
@@ -893,7 +950,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
       return (
         <article
           key={item.id}
-          className={`${PANEL_STYLE} flex items-center justify-between gap-3 p-4`}
+          className={`${PANEL_STYLE} flex flex-wrap items-center justify-between gap-3 p-4`}
         >
           <div>
             <p className="font-semibold">{item.customerName}</p>
@@ -902,12 +959,20 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             </p>
           </div>
 
-          <button
-            onClick={() => void release(item.id)}
-            className="min-h-10 rounded-lg border border-slate-200 px-3 text-xs font-semibold dark:border-slate-700"
-          >
-            {en ? 'Release' : 'Nhả xe'}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={`/staff/seller/holds/${item.id}`}
+              className="inline-flex min-h-10 items-center rounded-lg border border-blue-200 px-3 text-xs font-semibold text-blue-800 dark:border-blue-900 dark:text-blue-200"
+            >
+              {en ? 'View hold' : 'Chi tiết'}
+            </Link>
+            <button
+              onClick={() => setConfirmReleaseHoldId(item.id)}
+              className="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 dark:border-rose-900 dark:text-rose-300"
+            >
+              {en ? 'Release' : 'Nhả xe'}
+            </button>
+          </div>
         </article>
       );
     }
@@ -944,8 +1009,10 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                       {
                         key: 'name',
                         label: en ? 'Name' : 'Họ tên',
+                        type: 'text',
                         value: item.account.name,
                         required: true,
+                        maxLength: 120,
                       },
                       {
                         key: 'email',
@@ -953,6 +1020,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                         type: 'email',
                         value: item.account.email,
                         required: true,
+                        maxLength: 160,
                       },
                       {
                         key: 'phone',
@@ -960,11 +1028,22 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                         type: 'tel',
                         value: item.account.phone,
                         required: true,
+                        maxLength: 15,
                       },
                     ],
                     submitLabel: en ? 'Save changes' : 'Lưu thay đổi',
                     onSubmit: async (values) => {
-                      await services.staff.update(item.account.id, values);
+                      const cleanName = values.name.trim();
+                      const cleanEmail = values.email.trim();
+                      const cleanPhone = values.phone.trim();
+                      if (!cleanName || !cleanEmail || !cleanPhone) {
+                        throw new Error(en ? 'Complete all staff fields.' : 'Vui lòng nhập đầy đủ họ tên, email và SĐT.');
+                      }
+                      await services.staff.update(item.account.id, {
+                        name: cleanName,
+                        email: cleanEmail,
+                        phone: cleanPhone,
+                      });
                       setNotice(
                         en ? 'Seller profile updated.' : 'Đã cập nhật hồ sơ nhân viên.'
                       );
@@ -1005,8 +1084,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                       ? 'Hand over Seller assignments'
                       : 'Bàn giao khách phụ trách',
                     description: en
-                      ? `This will reassign ${item.assignedLeadIds.length} leads and release ${holds.length} active vehicle holds.`
-                      : `Thao tác chuyển ${item.assignedLeadIds.length} khách và nhả ${holds.length} xe đang được giữ.`,
+                      ? `This will reassign ${item.assignedLeadIds.length} leads and transfer or release ${holds.length} active vehicle holds.`
+                      : `Thao tác chuyển ${item.assignedLeadIds.length} khách và xử lý ${holds.length} phiên giữ xe đang mở.`,
                     fields: [
                       {
                         key: 'replacement',
@@ -1021,8 +1100,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                       {
                         key: 'confirm',
                         label: en
-                          ? 'I understand active vehicle holds will be released.'
-                          : 'Tôi hiểu các lượt giữ xe đang mở sẽ được nhả.',
+                          ? 'I confirm handoff of assigned leads and active holds.'
+                          : 'Tôi xác nhận bàn giao khách và các lượt giữ xe đang mở.',
                         type: 'confirm',
                         required: true,
                       },
@@ -1055,6 +1134,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
 
     // 8. Exception Request Row
     if ('expiresAt' in item && 'requestedValue' in item) {
+      const approvalExpired = Date.parse(item.expiresAt) <= Date.now();
       return (
         <article key={item.id} className={`${PANEL_STYLE} p-4`}>
           <div className="flex items-start justify-between gap-3">
@@ -1066,35 +1146,47 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               </p>
               <p className="mt-1 text-sm text-slate-500">{item.reason}</p>
               <p className="mt-2 text-xs text-slate-500">
-                {formatVnd(item.requestedValue, language)} ·{' '}
+                {item.type === 'HOLD_EXTENSION'
+                  ? `+${item.requestedValue} ${en ? 'hours' : 'giờ'}`
+                  : formatVnd(item.requestedValue, language)} ·{' '}
                 {formatDateTime(item.expiresAt, language)}
               </p>
             </div>
 
-            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs">
-              {getStatusName(item.status, en)}
+            <span className={`rounded-full px-2.5 py-1 text-xs ${approvalExpired && item.status === 'PENDING' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50'}`}>
+              {approvalExpired && item.status === 'PENDING'
+                ? (en ? 'Expired' : 'Hết hạn')
+                : getStatusName(item.status, en)}
             </span>
           </div>
 
           {role === 'ADMIN' && item.status === 'PENDING' && (
             <div className="mt-3 flex gap-2">
               <button
+                disabled={approvalExpired}
                 onClick={async () => {
                   try {
                     await services.approvals.decide(item.id, 'APPROVED');
                     setNotice(en ? 'Request approved.' : 'Đã duyệt yêu cầu.');
                     await load();
                   } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : '');
+                    setError(
+                      getStaffFailureText(
+                        cause,
+                        en,
+                        en ? 'Could not approve request.' : 'Không thể duyệt yêu cầu.'
+                      )
+                    );
                     await load();
                   }
                 }}
-                className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white"
+                className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white disabled:opacity-40"
               >
                 {en ? 'Approve' : 'Duyệt'}
               </button>
 
               <button
+                disabled={approvalExpired}
                 onClick={() =>
                   openActionForm({
                     title: en ? 'Reject approval request' : 'Từ chối yêu cầu duyệt',
@@ -1104,22 +1196,27 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                         label: en ? 'Reason' : 'Lý do',
                         type: 'textarea',
                         required: true,
+                        maxLength: 500,
                       },
                     ],
                     submitLabel: en ? 'Reject request' : 'Từ chối yêu cầu',
                     danger: true,
                     onSubmit: async (values) => {
+                      const cleanReason = values.reason.trim();
+                      if (cleanReason.length < 3) {
+                        throw new Error(en ? 'Enter a rejection reason (at least 3 characters).' : 'Nhập lý do từ chối tối thiểu 3 ký tự.');
+                      }
                       await services.approvals.decide(
                         item.id,
                         'REJECTED',
-                        values.reason.trim()
+                        cleanReason
                       );
                       setNotice(en ? 'Request rejected.' : 'Đã từ chối yêu cầu.');
                       await load();
                     },
                   })
                 }
-                className="min-h-10 rounded-lg border border-slate-200 px-3 text-xs font-semibold dark:border-slate-700"
+                className="min-h-10 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40 dark:border-slate-700"
               >
                 {en ? 'Reject' : 'Từ chối'}
               </button>
@@ -1188,7 +1285,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
         <>
           <div className="mb-2 grid gap-3 sm:grid-cols-3">
             <Stat
-              label={en ? 'Demo deposits confirmed' : 'Tiền cọc demo đã xác nhận'}
+              label={en ? 'Confirmed deposits' : 'Tiền cọc đã xác nhận'}
               value={formatVnd(
                 (rows as OrderBooking[])
                   .filter((order) => !['PENDING', 'CANCELLED'].includes(order.status))
@@ -1225,7 +1322,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           <Stat
             label={en ? 'Active holds' : 'Xe đang giữ'}
             value={String(
-              rows.filter((item): item is InventoryHold => 'expiresAt' in item).length
+              rows.filter((item): item is InventoryHold => 'expiresAt' in item && !('requestedValue' in item)).length
             )}
           />
           <Stat
@@ -1242,6 +1339,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           <button
             onClick={() => {
               setApprovalOpen(true);
+              setApprovalType('HOLD_EXTENSION');
+              setApprovalError('');
               setReason('');
               setApprovalAmount('');
               setApprovalVehicleId('');
@@ -1260,8 +1359,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
         isCrmWorkflow) &&
         search}
       {loading && rows.length > 0 && (isInventory || isCrmWorkflow) && (
-        <p className="-mt-2 mb-3 flex items-center gap-2 text-xs text-slate-500" role="status">
-          <span className="size-1.5 animate-pulse rounded-full bg-blue-600" />
+        <p className="-mt-2 mb-3 text-xs text-slate-500" role="status">
           {en ? 'Updating results…' : 'Đang cập nhật kết quả…'}
         </p>
       )}
@@ -1271,84 +1369,23 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
         </p>
       )}
 
-      {/* Inventory Removal / Creation Admin Controls */}
+      {/* Inventory Creation Admin Controls */}
       {isInventory && role === 'ADMIN' && (
         <div className="mb-4">
           <button
             onClick={() => {
-              setNewModelId(models[0]?.id ?? '');
+              const sourceModels = adminProducts.length ? adminProducts : models;
+              const firstModel = sourceModels[0];
+              setNewModelId(firstModel?.id ?? '');
+              setNewVariantId(firstModel?.variants?.[0]?.id ?? '');
+              setNewColor(firstModel?.variants?.[0]?.color ?? '');
+              setCreateVinError('');
               setCreateVinOpen(true);
             }}
             className="min-h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white"
           >
-            {en ? 'Add vehicle fixture' : 'Thêm xe demo'}
+            {en ? 'Add vehicle' : 'Thêm xe vào kho'}
           </button>
-
-          <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="font-semibold">
-              {en ? 'Inventory removal controls' : 'Thao tác gỡ xe khỏi kho'}
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              {en
-                ? 'Vehicles linked to an active hold or open order cannot be removed.'
-                : 'Xe đang có lượt giữ hoặc đơn chưa hoàn tất sẽ bị khóa thao tác gỡ.'}
-            </p>
-
-            <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-              {rows
-                .filter((row): row is IndividualVehicle => 'modelName' in row)
-                .map((vehicle) => (
-                  <div
-                    key={vehicle.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2"
-                  >
-                    <div>
-                      <p className="text-sm font-medium">{vehicle.vinNumber}</p>
-                      <p className="text-xs text-slate-500">
-                        {vehicle.modelName} · {getStatusName(vehicle.status, en)}
-                      </p>
-                    </div>
-
-                    <button
-                      onClick={() =>
-                        openActionForm({
-                          title: en
-                            ? 'Remove vehicle from demo stock'
-                            : 'Gỡ xe khỏi kho demo',
-                          description: en
-                            ? `VIN ${vehicle.vinNumber}. Active holds and open orders will block removal.`
-                            : `VIN ${vehicle.vinNumber}. Xe đang giữ hoặc có đơn mở sẽ không thể gỡ.`,
-                          fields: [
-                            {
-                              key: 'confirm',
-                              label: en
-                                ? 'I understand this removes the vehicle fixture from this session.'
-                                : 'Tôi hiểu thao tác này sẽ gỡ xe demo khỏi tồn kho trong phiên.',
-                              type: 'confirm',
-                              required: true,
-                            },
-                          ],
-                          submitLabel: en ? 'Remove vehicle' : 'Gỡ xe',
-                          danger: true,
-                          onSubmit: async () => {
-                            await services.inventory.deactivate(vehicle.id);
-                            setNotice(
-                              en
-                                ? 'Vehicle removed from demo stock.'
-                                : 'Đã gỡ xe khỏi tồn kho demo.'
-                            );
-                            await load();
-                          },
-                        })
-                      }
-                      className="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700"
-                    >
-                      {en ? 'Remove' : 'Gỡ xe'}
-                    </button>
-                  </div>
-                ))}
-            </div>
-          </section>
         </div>
       )}
 
@@ -1370,9 +1407,9 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             event.preventDefault();
             try {
               await services.staff.create({
-                name: staffName,
-                email: staffEmail,
-                phone: staffPhone,
+                name: staffName.trim(),
+                email: staffEmail.trim(),
+                phone: staffPhone.trim(),
                 department: en ? 'Sales' : 'Bán hàng',
               });
               setStaffName('');
@@ -1381,15 +1418,17 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               setCreateStaffOpen(false);
               setNotice(
                 en
-                  ? 'Seller account added to demo roster.'
-                  : 'Đã thêm nhân viên vào danh sách demo.'
+                  ? 'Seller account added to roster.'
+                  : 'Đã thêm nhân viên vào danh sách.'
               );
               await load();
             } catch (cause) {
               setError(
-                cause instanceof Error
-                  ? cause.message
-                  : en ? 'Could not create seller.' : 'Không thể tạo nhân viên.'
+                getStaffFailureText(
+                  cause,
+                  en,
+                  en ? 'Could not create seller.' : 'Không thể tạo nhân viên.'
+                )
               );
             }
           }}
@@ -1399,6 +1438,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             {en ? 'Full name' : 'Họ tên'}
             <input
               required
+              maxLength={120}
               value={staffName}
               onChange={(event) => setStaffName(event.target.value)}
               className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950"
@@ -1409,6 +1449,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             Email
             <input
               required
+              maxLength={160}
               type="email"
               value={staffEmail}
               onChange={(event) => setStaffEmail(event.target.value)}
@@ -1420,6 +1461,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             {en ? 'Phone' : 'Số điện thoại'}
             <input
               required
+              maxLength={15}
+              type="tel"
               value={staffPhone}
               onChange={(event) => setStaffPhone(event.target.value)}
               className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950"
@@ -1435,7 +1478,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               {en ? 'Cancel' : 'Hủy'}
             </button>
             <button className="min-h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">
-              {en ? 'Create demo seller' : 'Tạo nhân viên demo'}
+              {en ? 'Create seller account' : 'Tạo tài khoản nhân viên'}
             </button>
           </div>
         </form>
@@ -1447,84 +1490,139 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           <h2 className="text-lg font-bold">
             {en ? 'Add a vehicle to stock' : 'Thêm xe vào kho'}
           </h2>
+          {createVinError && (
+            <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+              {createVinError}
+            </p>
+          )}
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <label className="text-sm font-medium">
-              VIN
-              <input
-                value={newVin}
-                onChange={(event) => setNewVin(event.target.value)}
-                className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 font-mono dark:border-slate-700 dark:bg-slate-950"
-              />
-            </label>
+          {(() => {
+            const sourceModels = adminProducts.length ? adminProducts : models;
+            const pickedModel = sourceModels.find((item) => item.id === newModelId);
+            const variants = pickedModel?.variants ?? [];
+            const normalizedVin = newVin.trim().toUpperCase();
+            const canSubmit = VIN_REGEX.test(normalizedVin) && Boolean(newModelId) && Boolean(newVariantId || newColor.trim());
+            return (
+              <>
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <label className="text-sm font-medium">
+                    {en ? 'VIN (17 characters)' : 'Số khung VIN (17 ký tự)'}
+                    <input
+                      maxLength={17}
+                      value={newVin}
+                      onChange={(event) => {
+                        setNewVin(event.target.value.toUpperCase());
+                        setCreateVinError('');
+                      }}
+                      placeholder="RLHJK0309PY000123"
+                      className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 font-mono uppercase dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </label>
 
-            <label className="text-sm font-medium">
-              {en ? 'Model' : 'Mẫu xe'}
-              <select
-                value={newModelId}
-                onChange={(event) => setNewModelId(event.target.value)}
-                className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
-              >
-                {models.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {en ? model.nameEn || model.name : model.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                  <label className="text-sm font-medium">
+                    {en ? 'Model' : 'Mẫu xe'}
+                    <select
+                      value={newModelId}
+                      onChange={(event) => {
+                        const nextId = event.target.value;
+                        const nextModel = sourceModels.find((m) => m.id === nextId);
+                        setNewModelId(nextId);
+                        setNewVariantId(nextModel?.variants?.[0]?.id ?? '');
+                        setNewColor(nextModel?.variants?.[0]?.color ?? '');
+                        setCreateVinError('');
+                      }}
+                      className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      {sourceModels.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {en ? model.nameEn || model.name : model.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-            <label className="text-sm font-medium">
-              {en ? 'Color' : 'Màu xe'}
-              <input
-                value={newColor}
-                onChange={(event) => setNewColor(event.target.value)}
-                className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950"
-              />
-            </label>
-          </div>
+                  <label className="text-sm font-medium">
+                    {en ? 'Color variant' : 'Phiên bản màu'}
+                    {variants.length > 0 ? (
+                      <select
+                        value={newVariantId}
+                        onChange={(event) => {
+                          const vId = event.target.value;
+                          const matched = variants.find((v) => v.id === vId);
+                          setNewVariantId(vId);
+                          setNewColor(matched?.color ?? '');
+                          setCreateVinError('');
+                        }}
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
+                      >
+                        <option value="">{en ? 'Select color' : 'Chọn màu xe'}</option>
+                        {variants.map((variant) => (
+                          <option key={variant.id} value={variant.id}>
+                            {formatVehicleColor(variant.color, language)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        value={newColor}
+                        onChange={(event) => setNewColor(event.target.value)}
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950"
+                      />
+                    )}
+                  </label>
+                </div>
 
-          <div className="mt-4 flex gap-2">
-            <button
-              onClick={() => setCreateVinOpen(false)}
-              className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold dark:border-slate-700"
-            >
-              {en ? 'Cancel' : 'Hủy'}
-            </button>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    onClick={() => {
+                      setCreateVinOpen(false);
+                      setCreateVinError('');
+                    }}
+                    className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold dark:border-slate-700"
+                  >
+                    {en ? 'Cancel' : 'Hủy'}
+                  </button>
 
-            <button
-              disabled={!newVin.trim() || !newColor.trim() || !newModelId}
-              onClick={async () => {
-                const model = models.find((item) => item.id === newModelId);
-                if (!model) return;
-
-                try {
-                  await services.inventory.create({
-                    modelId: model.id,
-                    modelName: model.name,
-                    vinNumber: newVin.trim(),
-                    color: newColor.trim(),
-                    status: 'AVAILABLE',
-                  });
-                  setCreateVinOpen(false);
-                  setNewVin('');
-                  setNewColor('');
-                  setNotice(
-                    en ? 'Vehicle added to demo stock.' : 'Đã thêm xe vào tồn kho demo.'
-                  );
-                  await load();
-                } catch (cause) {
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : en ? 'Could not add this VIN.' : 'Không thể thêm VIN này.'
-                  );
-                }
-              }}
-              className="min-h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-40"
-            >
-              {en ? 'Add to stock' : 'Thêm vào kho'}
-            </button>
-          </div>
+                  <button
+                    disabled={!canSubmit}
+                    onClick={async () => {
+                      if (!pickedModel) return;
+                      setCreateVinError('');
+                      try {
+                        await services.inventory.create({
+                          modelId: pickedModel.id,
+                          variantId: newVariantId || undefined,
+                          modelName: pickedModel.name,
+                          vinNumber: normalizedVin,
+                          color: (variants.find((v) => v.id === newVariantId)?.color ?? newColor).trim(),
+                          status: 'AVAILABLE',
+                        });
+                        setCreateVinOpen(false);
+                        setNewVin('');
+                        setNewColor('');
+                        setNewVariantId('');
+                        setNotice(
+                          en ? 'Vehicle added to stock.' : 'Đã thêm xe vào tồn kho.'
+                        );
+                        await load();
+                      } catch (cause) {
+                        setCreateVinError(
+                          getStaffFailureText(
+                            cause,
+                            en,
+                            en ? 'Could not add this VIN.' : 'Không thể thêm VIN này.'
+                          )
+                        );
+                      }
+                    }}
+                    className="min-h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-40"
+                  >
+                    {en ? 'Add to stock' : 'Thêm vào kho'}
+                  </button>
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -1565,8 +1663,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           ) : (
             <p className="mt-2 text-sm text-slate-500">
               {en
-                ? 'This VIN does not exist in demo stock.'
-                : 'VIN này không tồn tại trong kho demo.'}
+                ? 'This VIN does not exist in showroom stock.'
+                : 'VIN này không tồn tại trong tồn kho.'}
             </p>
           )}
         </div>
@@ -1578,27 +1676,29 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           config={config}
           language={language}
           onSave={async (patch) => {
-            const updated = await services.settings.update(patch);
-            setConfig(updated);
-            setNotice(
-              en
-                ? 'Settings saved for future holds and orders.'
-                : 'Đã lưu cấu hình cho lượt giữ xe và đơn hàng tiếp theo.'
-            );
+            try {
+              setError('');
+              const updated = await services.settings.update(patch);
+              setConfig(updated);
+              setNotice(
+                en
+                  ? 'Settings saved for future holds and orders.'
+                  : 'Đã lưu cấu hình cho lượt giữ xe và đơn hàng tiếp theo.'
+              );
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : (en ? 'Could not save settings.' : 'Không thể lưu cấu hình.'));
+            }
           }}
         />
       )}
 
-      {isCrmWorkflow && params.customerId && (
+      {isCrmWorkflow && params.customerId ? (
         <CustomerHistory
           rows={rows}
           customerId={params.customerId}
           language={language}
         />
-      )}
-
-      {/* Row List / Empty / Skeleton State */}
-      {loading && rows.length === 0 ? (
+      ) : loading && rows.length === 0 ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {[1, 2, 3].map((n) => (
             <div
@@ -1617,7 +1717,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             {rows.map(renderRow)}
           </div>
         )
-      ) : (
+      ) : page.includes('settings') ? null : (
         <div className={`${PANEL_STYLE} px-5 py-14 text-center`}>
           <Package className="mx-auto size-8 text-slate-400" />
           <h2 className="mt-3 font-semibold">
@@ -1707,14 +1807,24 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               {en ? 'Record follow-up' : 'Ghi nhận chăm sóc'}
             </h2>
             <p className="mt-1 text-sm text-slate-500">{outcomeTask.description}</p>
+            {outcomeError && (
+              <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+                {outcomeError}
+              </p>
+            )}
 
             <label className="mt-4 block text-sm font-medium">
               {en ? 'Outcome' : 'Kết quả'}
               <select
                 value={outcome}
-                onChange={(event) =>
-                  setOutcome(event.target.value as FollowUpOutcome)
-                }
+                onChange={(event) => {
+                  const nextOutcome = event.target.value as FollowUpOutcome;
+                  setOutcome(nextOutcome);
+                  if (!['CALL_BACK', 'NO_ANSWER'].includes(nextOutcome)) {
+                    setCallbackDate('');
+                  }
+                  setOutcomeError('');
+                }}
                 className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
               >
                 {(
@@ -1758,6 +1868,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             <label className="mt-3 block text-sm font-medium">
               {en ? 'Private transaction note' : 'Ghi chú nghiệp vụ'}
               <textarea
+                maxLength={500}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 className="mt-1 min-h-20 w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-950"
@@ -1766,19 +1877,24 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
 
             <div className="mt-4 flex gap-2">
               <button
-                onClick={() => setOutcomeTask(null)}
+                onClick={() => {
+                  setOutcomeTask(null);
+                  setOutcomeError('');
+                }}
                 className="min-h-11 flex-1 rounded-xl border border-slate-200 text-sm font-semibold dark:border-slate-700"
               >
                 {en ? 'Cancel' : 'Hủy'}
               </button>
               <button
                 onClick={async () => {
+                  setOutcomeError('');
                   try {
+                    const includeCallback = ['CALL_BACK', 'NO_ANSWER'].includes(outcome) && Boolean(callbackDate);
                     await services.crm.tasks.recordOutcome(
                       outcomeTask.id,
                       outcome,
-                      note,
-                      callbackDate ? new Date(callbackDate).toISOString() : undefined
+                      note.trim(),
+                      includeCallback ? new Date(callbackDate).toISOString() : undefined
                     );
                     setOutcomeTask(null);
                     setNotice(
@@ -1786,7 +1902,13 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                     );
                     await load();
                   } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : '');
+                    setOutcomeError(
+                      getStaffFailureText(
+                        cause,
+                        en,
+                        en ? 'Could not save outcome.' : 'Không thể lưu kết quả chăm sóc.'
+                      )
+                    );
                   }
                 }}
                 className="min-h-11 flex-1 rounded-xl bg-blue-700 text-sm font-semibold text-white"
@@ -1855,6 +1977,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                   {field.type === 'textarea' ? (
                     <textarea
                       required={field.required}
+                      maxLength={field.maxLength}
                       value={actionValues[field.key] ?? ''}
                       onChange={(event) =>
                         setActionValues((values) => ({
@@ -1887,6 +2010,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                     <input
                       required={field.required}
                       type={field.type}
+                      maxLength={field.maxLength}
+                      pattern={field.pattern}
                       value={actionValues[field.key] ?? ''}
                       onChange={(event) =>
                         setActionValues((values) => ({
@@ -1899,6 +2024,11 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                   ) : field.type === 'confirm' ? (
                     <span>{field.label}</span>
                   ) : null}
+                  {field.helper && (
+                    <span className="mt-1 block text-xs font-normal text-slate-500">
+                      {field.helper}
+                    </span>
+                  )}
                 </label>
               ))}
             </div>
@@ -1934,6 +2064,10 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           language={language}
           onClose={() => setProductEditor(null)}
           onUpload={(files) => services.products.uploadImages(productEditor.id, files)}
+          onDeleteImage={async (imageId) => {
+            await services.products.deleteImage(productEditor.id, imageId);
+          }}
+          onMediaChange={load}
           onSave={async (patch) => {
             try {
               await services.products.update(productEditor.id, patch);
@@ -1945,10 +2079,12 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               );
               await load();
             } catch (cause) {
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : en ? 'Could not update this product.' : 'Không thể cập nhật sản phẩm.'
+              throw new Error(
+                getStaffFailureText(
+                  cause,
+                  en,
+                  en ? 'Could not update this product.' : 'Không thể cập nhật sản phẩm.'
+                )
               );
             }
           }}
@@ -1965,13 +2101,18 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl dark:bg-slate-900 sm:rounded-2xl"
           >
             <h2 id="approval-title" className="text-xl font-bold">
-              {en ? 'Request an exception' : 'Yêu cầu ngoại lệ'}
+              {en ? 'Request hold extension' : 'Yêu cầu gia hạn giữ xe'}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {en
-                ? 'Requests expire after ten minutes in this demo.'
-                : 'Yêu cầu demo hết hạn sau 10 phút.'}
+                ? 'Requests remain pending for admin review for 10 minutes.'
+                : 'Yêu cầu có hiệu lực chờ quản trị viên duyệt trong 10 phút.'}
             </p>
+            {approvalError && (
+              <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+                {approvalError}
+              </p>
+            )}
 
             <label className="mt-4 block text-sm font-medium">
               {en ? 'Request type' : 'Loại yêu cầu'}
@@ -1984,9 +2125,6 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                 }
                 className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
               >
-                <option value="DISCOUNT">
-                  {en ? 'Discount amount' : 'Mức giảm giá'}
-                </option>
                 <option value="HOLD_EXTENSION">
                   {en ? 'Hold extension (hours)' : 'Gia hạn giữ xe (giờ)'}
                 </option>
@@ -1994,15 +2132,17 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             </label>
 
             <label className="mt-3 block text-sm font-medium">
-              {approvalType === 'DISCOUNT'
-                ? en ? 'Requested amount (VND)' : 'Mức đề nghị (VND)'
-                : en ? 'Additional hours requested' : 'Số giờ gia hạn'}
+              {en ? 'Additional hours requested (1–168)' : 'Số giờ gia hạn thêm (1–168)'}
               <input
                 min="1"
+                max="168"
                 step="1"
                 type="number"
                 value={approvalAmount}
-                onChange={(event) => setApprovalAmount(event.target.value)}
+                onChange={(event) => {
+                  setApprovalAmount(event.target.value);
+                  setApprovalError('');
+                }}
                 className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950"
               />
             </label>
@@ -2010,38 +2150,57 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             <label className="mt-3 block text-sm font-medium">
               {en ? 'Business reason' : 'Lý do nghiệp vụ'}
               <textarea
+                maxLength={500}
                 value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  setApprovalError('');
+                }}
                 className="mt-1 min-h-20 w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-950"
               />
             </label>
 
-            {approvalType === 'HOLD_EXTENSION' && (
-              <label className="mt-3 block text-sm font-medium">
-                {en ? 'Vehicle hold' : 'Lượt giữ xe'}
-                <select value={approvalVehicleId} onChange={(event) => setApprovalVehicleId(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950">
-                  <option value="">{en ? 'Choose a vehicle' : 'Chọn xe cần gia hạn'}</option>
-                  {rows.filter((row): row is InventoryHold => 'vehicleId' in row && 'expiresAt' in row && row.status === 'ACTIVE').map((hold) => <option key={hold.vehicleId} value={hold.vehicleId}>{hold.customerName} · {hold.vehicleId}</option>)}
-                </select>
-              </label>
-            )}
+            <label className="mt-3 block text-sm font-medium">
+              {en ? 'Vehicle hold' : 'Lượt giữ xe'}
+              <select
+                value={approvalVehicleId}
+                onChange={(event) => {
+                  setApprovalVehicleId(event.target.value);
+                  setApprovalError('');
+                }}
+                className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
+              >
+                <option value="">{en ? 'Choose a vehicle hold' : 'Chọn xe cần gia hạn'}</option>
+                {rows.filter((row): row is InventoryHold => 'vehicleId' in row && 'expiresAt' in row && row.status === 'ACTIVE').map((hold) => <option key={hold.vehicleId} value={hold.vehicleId}>{hold.customerName} · {hold.vehicleId.slice(0, 8)}</option>)}
+              </select>
+            </label>
 
             <div className="mt-4 flex gap-2">
               <button
-                onClick={() => setApprovalOpen(false)}
+                onClick={() => {
+                  setApprovalOpen(false);
+                  setApprovalError('');
+                }}
                 className="min-h-11 flex-1 rounded-xl border border-slate-200 text-sm font-semibold dark:border-slate-700"
               >
                 {en ? 'Cancel' : 'Hủy'}
               </button>
               <button
-                disabled={!reason.trim() || Number(approvalAmount) <= 0}
+                disabled={
+                  !reason.trim() ||
+                  !approvalVehicleId ||
+                  !Number.isInteger(Number(approvalAmount)) ||
+                  Number(approvalAmount) < 1 ||
+                  Number(approvalAmount) > 168
+                }
                 onClick={async () => {
+                  setApprovalError('');
                   try {
                     await services.approvals.create({
-                      type: approvalType,
+                      type: 'HOLD_EXTENSION',
                       requestedValue: Number(approvalAmount),
                       reason: reason.trim(),
-                      vehicleId: approvalType === 'HOLD_EXTENSION' ? approvalVehicleId : undefined,
+                      vehicleId: approvalVehicleId,
                     });
                     setApprovalOpen(false);
                     setNotice(
@@ -2049,10 +2208,12 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                     );
                     await load();
                   } catch (cause) {
-                    setError(
-                      cause instanceof Error
-                        ? cause.message
-                        : en ? 'Could not send request.' : 'Không thể gửi yêu cầu.'
+                    setApprovalError(
+                      getStaffFailureText(
+                        cause,
+                        en,
+                        en ? 'Could not send request.' : 'Không thể gửi yêu cầu.'
+                      )
                     );
                   }
                 }}
@@ -2064,574 +2225,43 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           </section>
         </div>
       )}
-    </div>
-  );
-};
 
-const Stat = ({ label, value }: { label: string; value: string }) => (
-  <div className={`${PANEL_STYLE} p-4`}>
-    <p className="text-xs font-semibold text-slate-500">{label}</p>
-    <p className="mt-2 text-xl font-bold tracking-tight">{value}</p>
-  </div>
-);
-
-const OrderProgress = ({
-  status,
-  language,
-  createdAt,
-}: {
-  status: OrderBooking['status'];
-  language: 'vi' | 'en';
-  createdAt: string;
-}) => {
-  const en = language === 'en';
-  const steps: OrderBooking['status'][] = [
-    'PENDING',
-    'DEPOSITED',
-    'DOCS_PROCESSING',
-    'READY_FOR_HANDOVER',
-    'COMPLETED',
-  ];
-  const currentIndex = steps.indexOf(status);
-
-  return (
-    <section className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
-      <h3 className="font-semibold">
-        {en ? 'Order progress · demo' : 'Tiến độ đơn · demo'}
-      </h3>
-      <p className="mt-1 text-xs text-slate-500">
-        {en
-          ? 'Current workflow state; intermediate event timestamps are not stored.'
-          : 'Trạng thái quy trình hiện tại; prototype chưa lưu thời gian từng bước.'}
-      </p>
-
-      <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {steps.map((step, index) => {
-          const complete = currentIndex >= 0 && index <= currentIndex;
-          return (
-            <li
-              key={step}
-              className={`rounded-xl px-3 py-2 text-xs ${
-                complete
-                  ? 'bg-blue-50 font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200'
-                  : 'bg-slate-50 text-slate-500 dark:bg-slate-800'
-              }`}
-            >
-              <span className="block">{formatOrderStatus(step, language)}</span>
-              {index === 0 && (
-                <span className="mt-1 block text-[10px] font-normal opacity-80">
-                  {formatDateTime(createdAt, language)}
-                </span>
-              )}
-            </li>
-          );
-        })}
-
-        {status === 'CANCELLED' && (
-          <li className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800 dark:bg-rose-950 dark:text-rose-200">
-            {formatOrderStatus(status, language)}
-          </li>
-        )}
-      </ol>
-    </section>
-  );
-};
-
-const SettingsPanel = ({
-  config,
-  language,
-  onSave,
-}: {
-  config: SystemConfig;
-  language: 'vi' | 'en';
-  onSave: (patch: Partial<SystemConfig>) => Promise<void>;
-}) => {
-  const [values, setValues] = useState(config);
-  const [saving, setSaving] = useState(false);
-  const en = language === 'en';
-
-  useEffect(() => {
-    setValues(config);
-  }, [config]);
-
-  const fields: Array<[keyof SystemConfig, string, string]> = [
-    [
-      'avgGasPricePerLiter',
-      en ? 'Average fuel price (VND/L)' : 'Giá xăng tham khảo (VND/L)',
-      'number',
-    ],
-    [
-      'minDepositAmount',
-      en ? 'Minimum deposit (VND)' : 'Tiền cọc tối thiểu (VND)',
-      'number',
-    ],
-    [
-      'reservationHoldHours',
-      en ? 'Vehicle hold duration (hours)' : 'Thời lượng giữ xe (giờ)',
-      'number',
-    ],
-  ];
-
-  return (
-    <form
-      onSubmit={async (event) => {
-        event.preventDefault();
-        setSaving(true);
-        try {
-          await onSave(values);
-        } finally {
-          setSaving(false);
+      <ConfirmDialog
+        open={Boolean(confirmReleaseHoldId)}
+        title={en ? 'Release vehicle hold?' : 'Nhả phiên giữ xe?'}
+        description={
+          en
+            ? 'This ends the hold and returns the VIN to Available stock.'
+            : 'Thao tác này kết thúc phiên giữ xe và trả VIN về kho Có sẵn.'
         }
-      }}
-      className="mb-5 grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2"
-    >
-      <div className="sm:col-span-2">
-        <h2 className="text-lg font-bold">
-          {en ? 'Prototype business settings' : 'Cấu hình nghiệp vụ prototype'}
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          {en
-            ? 'Changes are saved to Supabase and apply to future quotes and holds. Existing orders keep their saved details.'
-            : 'Thay đổi được lưu trên Supabase và áp dụng cho báo giá, lượt giữ xe mới. Đơn hiện có giữ nguyên thông tin đã lưu.'}
-        </p>
-      </div>
-
-      {fields.map(([key, label]) => (
-        <label key={key} className="text-sm font-medium">
-          {label}
-          <input
-            min="0"
-            step="1"
-            type="number"
-            value={values[key]}
-            onChange={(event) =>
-              setValues((current) => ({
-                ...current,
-                [key]: Number(event.target.value),
-              }))
-            }
-            className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
-          />
-        </label>
-      ))}
-
-      <div className="sm:col-span-2">
-        <button
-          disabled={saving || JSON.stringify(values) === JSON.stringify(config)}
-          className="min-h-11 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white disabled:opacity-40"
-        >
-          {saving
-            ? en ? 'Saving…' : 'Đang lưu…'
-            : en ? 'Save settings' : 'Lưu cấu hình'}
-        </button>
-      </div>
-    </form>
-  );
-};
-
-const CustomerHistory = ({
-  rows,
-  customerId,
-  language,
-}: {
-  rows: Row[];
-  customerId: string;
-  language: 'vi' | 'en';
-}) => {
-  const en = language === 'en';
-  const lead = rows.find(
-    (row): row is CrmLead => 'relatedOrderIds' in row && row.id === customerId
-  );
-  const tasks = rows.filter((row): row is FollowUpTask => 'dueAt' in row);
-
-  return (
-    <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <p className="text-xs font-bold uppercase tracking-[.14em] text-blue-700">
-        {en ? 'Contact record' : 'Thông tin liên hệ'}
-      </p>
-      <h2 className="mt-1 text-xl font-bold">
-        {lead?.name ?? (en ? 'Customer not found' : 'Không tìm thấy khách hàng')}
-      </h2>
-
-      {lead && (
-        <>
-          <a
-            className="mt-1 inline-flex items-center gap-2 text-sm text-slate-500"
-            href={`tel:${lead.phone}`}
-          >
-            <Phone className="size-4" />
-            {lead.phone}
-          </a>
-          <p className="mt-3 text-sm text-slate-500">
-            {en ? 'Assigned order references' : 'Mã đơn được liên kết'}:{' '}
-            {lead.relatedOrderIds.join(', ') || '—'}
-          </p>
-        </>
-      )}
-
-      <h3 className="mt-6 font-semibold">
-        {en ? 'Follow-up history' : 'Lịch sử chăm sóc'}
-      </h3>
-
-      <div className="mt-3 space-y-2">
-        {tasks.length ? (
-          tasks.map((task) => (
-            <article
-              key={task.id}
-              className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800"
-            >
-              <p className="text-sm font-medium">{task.description}</p>
-              <p className="mt-1 text-xs text-slate-500">
-                {formatDateTime(task.dueAt, language)} · {getStatusName(task.status, en)}
-                {task.lastOutcome ? ` · ${getStatusName(task.lastOutcome, en)}` : ''}
-              </p>
-            </article>
-          ))
-        ) : (
-          <p className="text-sm text-slate-500">
-            {en ? 'No follow-up history.' : 'Chưa có lịch sử chăm sóc.'}
-          </p>
-        )}
-      </div>
-    </section>
-  );
-};
-
-const ProductEditorDialog = ({
-  model,
-  language,
-  onClose,
-  onSave,
-  onUpload,
-}: {
-  model: MotorbikeModel;
-  language: 'vi' | 'en';
-  onClose: () => void;
-  onSave: (patch: ProductPatch) => Promise<void>;
-  onUpload: (files: File[]) => Promise<ProductImageUploadResult>;
-}) => {
-  const en = language === 'en';
-  const [name, setName] = useState(model.name);
-  const [nameEn, setNameEn] = useState(model.nameEn ?? '');
-  const [description, setDescription] = useState(model.description);
-  const [descriptionEn, setDescriptionEn] = useState(model.descriptionEn ?? '');
-  const [price, setPrice] = useState(String(model.basePrice));
-  const [specText, setSpecText] = useState(JSON.stringify(model.specs, null, 2));
-  const [isActive, setIsActive] = useState(model.isActive);
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [gallery, setGallery] = useState(() => model.images?.length ? model.images : model.image ? [model.image] : []);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [imageError, setImageError] = useState('');
-  const fileInput = useRef<HTMLInputElement>(null);
-
-  useEffect(() => () => previewUrls.forEach((url) => URL.revokeObjectURL(url)), [previewUrls]);
-
-  const updateSelectedFiles = (input: HTMLInputElement) => {
-    const files = Array.from(input.files ?? []);
-    setImageError('');
-    if (files.length > 8) {
-      setSelectedFiles([]);
-      setPreviewUrls([]);
-      setImageError(en ? 'Select no more than 8 images at a time.' : 'Mỗi lần chỉ chọn tối đa 8 ảnh.');
-      input.value = '';
-      return;
-    }
-    if (files.some((file) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
-      setSelectedFiles([]);
-      setPreviewUrls([]);
-      setImageError(en ? 'Choose JPEG, PNG, or WebP images.' : 'Chỉ chọn ảnh JPEG, PNG hoặc WebP.');
-      input.value = '';
-      return;
-    }
-    if (files.some((file) => file.size > 10 * 1024 * 1024)) {
-      setSelectedFiles([]);
-      setPreviewUrls([]);
-      setImageError(en ? 'Each image must be 10 MB or smaller.' : 'Mỗi ảnh phải có dung lượng tối đa 10 MB.');
-      input.value = '';
-      return;
-    }
-    setSelectedFiles(files);
-    setPreviewUrls(files.map((file) => URL.createObjectURL(file)));
-  };
-
-  const uploadSelectedImages = async () => {
-    setImageError('');
-    if (!selectedFiles.length) {
-      setImageError(en ? 'Select at least one image to upload.' : 'Hãy chọn ít nhất một ảnh để tải lên.');
-      return;
-    }
-    setUploading(true);
-    try {
-      const result = await onUpload(selectedFiles);
-      const uploadedImages = [...result.images]
-        .sort((left, right) => left.sortOrder - right.sortOrder)
-        .map((image) => image.url);
-      setGallery((current) => [...current, ...uploadedImages]);
-      setSelectedFiles([]);
-      setPreviewUrls([]);
-      if (fileInput.current) fileInput.current.value = '';
-    } catch (cause) {
-      const message = cause instanceof Error
-        ? cause.message
-        : cause && typeof cause === 'object' && 'message' in cause
-          ? String(cause.message)
-          : en ? 'Could not upload these images.' : 'Không thể tải ảnh lên.';
-      setImageError(message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-[80] grid place-items-end bg-slate-950/55 p-0 sm:place-items-center sm:p-4">
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="product-editor-title"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setError('');
-
-          let specs: MotorbikeModel['specs'];
-          try {
-            specs = JSON.parse(specText) as MotorbikeModel['specs'];
-          } catch {
-            setError(
-              en
-                ? 'Specifications must be valid JSON.'
-                : 'Thông số xe phải là JSON hợp lệ.'
-            );
-            return;
-          }
-
-          if (!name.trim() || !Number.isFinite(Number(price)) || Number(price) <= 0) {
-            setError(
-              en
-                ? 'Enter a product name and a valid positive price.'
-                : 'Nhập tên sản phẩm và giá hợp lệ lớn hơn 0.'
-            );
-            return;
-          }
-
-          setSaving(true);
-          try {
-            await onSave({
-              name: name.trim(),
-              nameEn: nameEn.trim(),
-              description: description.trim(),
-              descriptionEn: descriptionEn.trim(),
-              basePrice: Number(price),
-              specs,
-              isActive,
-            });
-          } finally {
-            setSaving(false);
-          }
+        confirmLabel={en ? 'Release hold' : 'Nhả xe'}
+        cancelLabel={en ? 'Keep hold' : 'Giữ lại'}
+        danger
+        busy={confirmBusy}
+        onConfirm={() => {
+          if (confirmReleaseHoldId) void release(confirmReleaseHoldId);
         }}
-        className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-slate-900 sm:rounded-2xl sm:p-6"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 id="product-editor-title" className="text-xl font-bold">
-              {en ? 'Edit product listing' : 'Chỉnh sửa thông tin sản phẩm'}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {en
-                ? 'Price changes affect future orders only.'
-                : 'Giá mới chỉ áp dụng cho đơn trong tương lai.'}
-            </p>
-          </div>
+        onCancel={() => setConfirmReleaseHoldId(null)}
+      />
 
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={uploading}
-            aria-label={en ? 'Close editor' : 'Đóng trình sửa'}
-            className="grid size-10 place-items-center rounded-xl hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
-          >
-            ×
-          </button>
-        </div>
-
-        {error && (
-          <p
-            role="alert"
-            className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200"
-          >
-            {error}
-          </p>
-        )}
-
-        <section className="mt-5" aria-labelledby="product-gallery-title">
-          <h3 id="product-gallery-title" className="text-sm font-semibold">
-            {en ? 'Product gallery' : 'Thư viện ảnh sản phẩm'}
-          </h3>
-          {gallery.length ? (
-            <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {gallery.map((url, index) => (
-                <img
-                  key={`${url}-${index}`}
-                  src={url}
-                  alt={en ? `Product image ${index + 1}` : `Ảnh sản phẩm ${index + 1}`}
-                  className="aspect-square w-full rounded-xl border border-slate-200 object-cover dark:border-slate-700"
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="mt-2 text-sm text-slate-500">
-              {en ? 'No gallery images yet.' : 'Chưa có ảnh thư viện.'}
-            </p>
-          )}
-
-          <label className="mt-4 block text-sm font-medium">
-            {en ? 'Add gallery images' : 'Thêm ảnh vào thư viện'}
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(event) => updateSelectedFiles(event.currentTarget)}
-              className="mt-1 block w-full rounded-xl border border-slate-200 p-2 text-sm dark:border-slate-700"
-            />
-          </label>
-          <p className="mt-1 text-xs text-slate-500">
-            {en ? 'JPEG, PNG, or WebP · up to 8 images per upload · 10 MB each' : 'JPEG, PNG hoặc WebP · tối đa 8 ảnh mỗi lần · 10 MB mỗi ảnh'}
-          </p>
-          {previewUrls.length > 0 && (
-            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {previewUrls.map((url, index) => (
-                <img
-                  key={url}
-                  src={url}
-                  alt={en ? `Upload preview ${index + 1}` : `Xem trước ảnh tải lên ${index + 1}`}
-                  className="aspect-square w-full rounded-xl border border-blue-300 object-cover dark:border-blue-700"
-                />
-              ))}
-            </div>
-          )}
-          {imageError && (
-            <p role="alert" className="mt-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">
-              {imageError}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={() => void uploadSelectedImages()}
-            disabled={uploading}
-            className="mt-3 min-h-10 rounded-xl border border-blue-700 px-4 text-sm font-semibold text-blue-700 disabled:opacity-50 dark:text-blue-300"
-          >
-            {uploading
-              ? en ? 'Uploading…' : 'Đang tải ảnh…'
-              : en
-                ? `Upload images${selectedFiles.length ? ` (${selectedFiles.length})` : ''}`
-                : `Tải ảnh lên${selectedFiles.length ? ` (${selectedFiles.length})` : ''}`}
-          </button>
-        </section>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Field
-            label={en ? 'Vietnamese product name' : 'Tên sản phẩm tiếng Việt'}
-            value={name}
-            onChange={setName}
-          />
-          <Field
-            label={en ? 'English product name' : 'Tên sản phẩm tiếng Anh'}
-            value={nameEn}
-            onChange={setNameEn}
-          />
-          <Field
-            label={en ? 'Listed price (VND)' : 'Giá niêm yết (VND)'}
-            type="number"
-            value={price}
-            onChange={setPrice}
-          />
-
-          <label className="flex min-h-11 items-center gap-2 self-end text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(event) => setIsActive(event.target.checked)}
-              className="size-4 accent-blue-700"
-            />
-            {en ? 'Visible in catalog' : 'Hiển thị trong danh mục'}
-          </label>
-
-          <label className="text-sm font-medium">
-            {en ? 'Vietnamese description' : 'Mô tả tiếng Việt'}
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              className="mt-1 min-h-24 w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-950"
-            />
-          </label>
-
-          <label className="text-sm font-medium">
-            {en ? 'English description' : 'Mô tả tiếng Anh'}
-            <textarea
-              value={descriptionEn}
-              onChange={(event) => setDescriptionEn(event.target.value)}
-              className="mt-1 min-h-24 w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-950"
-            />
-          </label>
-
-          <label className="text-sm font-medium sm:col-span-2">
-            {en ? 'Public specifications (JSON)' : 'Thông số công khai (JSON)'}
-            <span className="mt-1 block text-xs font-normal text-slate-500">
-              {en ? 'Optional fit data belongs under specs.ergonomics. Enter sourced measurements only; required keys are seatReferenceHeightMm, frontSeatWidthMm, handlebarOffsetXMm/YMm, footrestOffsetXMm/YMm, measurementSourceType, measurementSourceUrl, measurementSourceName, measurementCheckedAt, and measurementMethod.' : 'Dữ liệu vừa vặn là tùy chọn, đặt trong specs.ergonomics. Chỉ nhập số đo có nguồn; cần các khóa seatReferenceHeightMm, frontSeatWidthMm, handlebarOffsetXMm/YMm, footrestOffsetXMm/YMm, measurementSourceType, measurementSourceUrl, measurementSourceName, measurementCheckedAt và measurementMethod.'}
-            </span>
-            <textarea
-              value={specText}
-              onChange={(event) => setSpecText(event.target.value)}
-              spellCheck={false}
-              className="mt-1 min-h-40 w-full rounded-xl border border-slate-200 p-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-            />
-          </label>
-        </div>
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={uploading}
-            className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold dark:border-slate-700"
-          >
-            {en ? 'Cancel' : 'Hủy'}
-          </button>
-          <button
-            disabled={saving || uploading}
-            className="min-h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            {saving
-              ? en ? 'Saving…' : 'Đang lưu…'
-              : en ? 'Save product' : 'Lưu sản phẩm'}
-          </button>
-        </div>
-      </form>
+      <ConfirmDialog
+        open={Boolean(confirmBalanceOrder)}
+        title={en ? 'Confirm dealership balance payment?' : 'Xác nhận đã thu phần còn lại tại đại lý?'}
+        description={
+          confirmBalanceOrder
+            ? en
+              ? `Record ${formatVnd(confirmBalanceOrder.remainingBalance ?? Math.max(0, confirmBalanceOrder.totalPrice - confirmBalanceOrder.depositAmount), language)} received for order ${confirmBalanceOrder.orderCode} and move it to paperwork processing.`
+              : `Ghi nhận đã thu ${formatVnd(confirmBalanceOrder.remainingBalance ?? Math.max(0, confirmBalanceOrder.totalPrice - confirmBalanceOrder.depositAmount), language)} cho đơn ${confirmBalanceOrder.orderCode} và chuyển sang xử lý giấy tờ.`
+            : ''
+        }
+        confirmLabel={en ? 'Confirm payment' : 'Xác nhận đã thu'}
+        cancelLabel={en ? 'Cancel' : 'Hủy'}
+        busy={confirmBusy}
+        onConfirm={() => {
+          if (confirmBalanceOrder) void executeBalancePayment(confirmBalanceOrder);
+        }}
+        onCancel={() => setConfirmBalanceOrder(null)}
+      />
     </div>
   );
 };
-
-const Field = ({
-  label,
-  value,
-  onChange,
-  type = 'text',
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-}) => (
-  <label className="text-sm font-medium">
-    {label}
-    <input
-      type={type}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-950"
-    />
-  </label>
-);

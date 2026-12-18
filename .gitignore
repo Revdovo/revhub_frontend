@@ -22,29 +22,12 @@ pnpm-debug.log*
 .turbo/
 playwright-report/
 test-results/
+reports/
+docs/
 
 # Local runtime uploads and generated media
 uploads/
 storage/
-
-# AI tool state, local prompts/data, and model artifacts.
-# Keep application source needed for runtime AI features under src/ in Git.
-.aistudio/
-assets/.aistudio/
-.agents/
-.codex/
-.superpowers/
-docs/superpowers/
-ai-data/
-ai-cache/
-ai-logs/
-prompts/local/
-models/
-*.gguf
-*.safetensors
-*.onnx
-*.pt
-*.pth
 
 # Editor and operating system files
 .DS_Store

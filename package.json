@@ -9,9 +9,13 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:chatbot-status": "node --experimental-strip-types --test test/chatbot-status.test.mjs",
-    "test:admin-customer-service": "node --experimental-strip-types --test test/admin-customer-service.test.mjs",
-    "test:staff-pagination": "node --experimental-strip-types --test test/staff-pagination.test.mjs"
+    "test": "jest --config jest.unit.config.cjs",
+    "test:unit": "jest --config jest.unit.config.cjs",
+    "test:unit:cov": "jest --config jest.unit.config.cjs --coverage",
+    "test:integration": "jest --config jest.integration.config.cjs --runInBand",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "test:watch": "jest --config jest.unit.config.cjs --watch",
+    "test:all": "npm run test:unit:cov && npm run test:integration"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
@@ -23,12 +27,24 @@
     "vite": "^6.2.3"
   },
   "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/jest": "^30.0.0",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
+    "jest-html-reporters": "^4.0.0",
+    "jsdom": "^29.1.1",
+    "multiple-cucumber-html-reporter": "^4.7.1",
+    "playwright": "^1.66.0",
     "tailwindcss": "^4.1.14",
+    "ts-jest": "^29.4.15",
     "typescript": "~5.8.2",
     "vite": "^6.2.3"
   }

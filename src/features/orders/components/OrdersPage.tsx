@@ -39,7 +39,7 @@ export const OrdersPage = () => {
   };
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-6 pb-28">
+    <div className="mx-auto max-w-4xl px-4 py-6 pb-28">
       {/* Header */}
       <h1 className="text-3xl font-bold">
         {en ? 'Your orders' : 'Đơn hàng của bạn'}
@@ -79,50 +79,50 @@ export const OrdersPage = () => {
               <button
                 key={order.id}
                 onClick={() => navigate(`/orders/${order.id}`)}
-                className="flex w-full items-center gap-4 rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-slate-300"
+                className="flex w-full items-center gap-4 rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-brand-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-brand-700"
               >
                 <img
                   src={order.vehicleImage}
                   alt=""
-                  className="size-20 rounded-xl object-cover"
+                  className="size-20 rounded-xl bg-slate-100 object-cover dark:bg-slate-800"
                 />
 
                 <span className="min-w-0 flex-1">
-                  <span className="block font-bold">
+                  <span className="block font-bold text-slate-900 dark:text-slate-100">
                     {getVehicleName(order)}
                   </span>
-                  <span className="mt-1 block text-xs text-slate-500">
+                  <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
                     {order.orderCode} · {formatOrderStatus(order.status, language)}
                   </span>
-                  <span className="mt-1 block text-xs text-slate-500">
+                  <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
                     {formatDateTime(order.createdAt, language)}
                   </span>
-                  <span className="mt-2 block text-sm font-semibold text-blue-800">
+                  <span className="mt-2 block text-sm font-semibold text-brand-700 dark:text-brand-300">
                     {formatVnd(order.totalPrice, language)}
                   </span>
-                  <span className="mt-1 block text-xs text-slate-500">
+                  <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
                     {order.status === 'CANCELLED' ? (en ? 'Reservation cancelled' : 'Đơn đã hủy') : order.status === 'COMPLETED' ? (en ? 'Paid in full' : 'Đã thanh toán đầy đủ') : `${order.status === 'PENDING' ? (en ? 'Deposit due' : 'Cọc cần thanh toán') : (en ? 'Deposit paid' : 'Đã thanh toán cọc')}: ${formatVnd(order.depositAmount, language)} · ${['DOCS_PROCESSING', 'READY_FOR_HANDOVER'].includes(order.status) ? (en ? 'Balance recorded' : 'Đã ghi nhận số dư') : (en ? 'Due at dealership' : 'Còn tại đại lý')}: ${formatVnd(['DOCS_PROCESSING', 'READY_FOR_HANDOVER'].includes(order.status) ? 0 : (order.remainingBalance ?? Math.max(0, order.totalPrice - order.depositAmount)), language)}`}
                   </span>
                 </span>
 
-                <PackageCheck className="size-5 shrink-0 text-blue-700" />
+                <PackageCheck className="size-5 shrink-0 text-brand-700 dark:text-brand-300" />
               </button>
             ))}
           </div>
         ) : (
           /* Empty State */
-          <div className="mt-8 rounded-2xl bg-white p-10 text-center">
-            <h2 className="font-semibold">
+          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="font-semibold text-slate-900 dark:text-slate-100">
               {en ? 'No orders yet' : 'Bạn chưa có đơn hàng'}
             </h2>
             <Link
               to="/catalog"
-              className="mt-4 inline-block rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white"
+              className="mt-4 inline-block rounded-xl bg-brand-700 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-800"
             >
               {en ? 'Browse catalog' : 'Khám phá xe'}
             </Link>
           </div>
         ))}
-    </main>
+    </div>
   );
 };
