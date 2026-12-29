@@ -40,6 +40,14 @@ export const CustomerHistory = ({
             {en ? 'Assigned order references' : 'Mã đơn được liên kết'}:{' '}
             {lead.relatedOrderIds.join(', ') || '—'}
           </p>
+          {lead.notes && (
+            <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700 whitespace-pre-line dark:bg-slate-800 dark:text-slate-200">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {en ? 'Seller notes' : 'Ghi chú chăm sóc'}
+              </p>
+              <p className="mt-1">{lead.notes}</p>
+            </div>
+          )}
         </>
       )}
 

@@ -101,8 +101,29 @@ export const OrdersPage = () => {
                     {formatVnd(order.totalPrice, language)}
                   </span>
                   <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
-                    {order.status === 'CANCELLED' ? (en ? 'Reservation cancelled' : 'Đơn đã hủy') : order.status === 'COMPLETED' ? (en ? 'Paid in full' : 'Đã thanh toán đầy đủ') : `${order.status === 'PENDING' ? (en ? 'Deposit due' : 'Cọc cần thanh toán') : (en ? 'Deposit paid' : 'Đã thanh toán cọc')}: ${formatVnd(order.depositAmount, language)} · ${['DOCS_PROCESSING', 'READY_FOR_HANDOVER'].includes(order.status) ? (en ? 'Balance recorded' : 'Đã ghi nhận số dư') : (en ? 'Due at dealership' : 'Còn tại đại lý')}: ${formatVnd(['DOCS_PROCESSING', 'READY_FOR_HANDOVER'].includes(order.status) ? 0 : (order.remainingBalance ?? Math.max(0, order.totalPrice - order.depositAmount)), language)}`}
+                    {order.status === 'CANCELLED'
+                      ? order.refundRequest?.status === 'REFUNDED'
+                        ? (en ? 'Reservation cancelled · Deposit refunded' : 'Đơn đã hủy · Đã hoàn tiền cọc')
+                        : (en ? 'Reservation cancelled' : 'Đơn đã hủy')
+                      : order.status === 'COMPLETED'
+                        ? (en ? 'Paid in full' : 'Đã thanh toán đầy đủ')
+                        : ['DOCS_PROCESSING', 'READY_FOR_HANDOVER'].includes(order.status)
+                          ? (en
+                              ? `Deposit paid: ${formatVnd(order.depositAmount, language)} · Dealership balance settled`
+                              : `Đã thanh toán cọc: ${formatVnd(order.depositAmount, language)} · Đã thanh toán phần còn lại tại đại lý`)
+                          : `${order.status === 'PENDING' ? (en ? 'Deposit due' : 'Cọc cần thanh toán') : (en ? 'Deposit paid' : 'Đã thanh toán cọc')}: ${formatVnd(order.depositAmount, language)} · ${en ? 'Due at dealership' : 'Còn tại đại lý'}: ${formatVnd(order.remainingBalance ?? Math.max(0, order.totalPrice - order.depositAmount), language)}`}
                   </span>
+                  {order.refundRequest && order.status === 'DEPOSITED' && (
+                    <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                      {order.refundRequest.status === 'PENDING'
+                        ? (en ? 'Refund pending review' : 'Chờ duyệt hoàn cọc')
+                        : order.refundRequest.status === 'PROCESSING'
+                          ? (en ? 'Refund processing' : 'Đang hoàn cọc')
+                          : order.refundRequest.status === 'REJECTED'
+                            ? (en ? 'Refund rejected' : 'Từ chối hoàn cọc')
+                            : (en ? 'Refund failed' : 'Hoàn cọc lỗi')}
+                    </span>
+                  )}
                 </span>
 
                 <PackageCheck className="size-5 shrink-0 text-brand-700 dark:text-brand-300" />

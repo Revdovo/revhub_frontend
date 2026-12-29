@@ -42,6 +42,9 @@ export function TestRideRequestsPage() {
   const en = language === 'en';
   const [items, setItems] = useState<RideRequest[]>([]);
   const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageSize = 20;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -51,10 +54,11 @@ export function TestRideRequestsPage() {
     setBusy(true);
     setError('');
     try {
-      const query = new URLSearchParams({ page: '1', pageSize: '50' });
+      const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (status) query.set('status', status);
-      const result = await api<{ items: RideRequest[] }>(`/staff/test-ride-requests?${query}`);
+      const result = await api<{ items: RideRequest[]; total?: number }>(`/staff/test-ride-requests?${query}`);
       setItems(result.items);
+      setTotal(typeof result.total === 'number' ? result.total : result.items.length);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -66,7 +70,7 @@ export function TestRideRequestsPage() {
     } finally {
       setBusy(false);
     }
-  }, [status, en]);
+  }, [status, page, en]);
 
   useEffect(() => {
     void load();
@@ -124,7 +128,7 @@ export function TestRideRequestsPage() {
                 role="tab"
                 type="button"
                 aria-selected={active}
-                onClick={() => setStatus(tab.value)}
+                onClick={() => { setStatus(tab.value); setPage(1); }}
                 className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition ${
                   active
                     ? 'bg-brand-700 text-white shadow-xs'
@@ -222,6 +226,32 @@ export function TestRideRequestsPage() {
           </article>
         ))}
       </div>
+
+      {total > pageSize && (
+        <div className="mt-4 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>
+            {en ? `Page ${page} / ${Math.ceil(total / pageSize)}` : `Trang ${page} / ${Math.ceil(total / pageSize)}`}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy || page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+            >
+              {en ? 'Previous' : 'Trước'}
+            </button>
+            <button
+              type="button"
+              disabled={busy || page >= Math.ceil(total / pageSize)}
+              onClick={() => setPage((p) => p + 1)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+            >
+              {en ? 'Next' : 'Sau'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(closeTarget)}

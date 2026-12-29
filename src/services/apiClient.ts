@@ -12,7 +12,14 @@ export class ApiError extends Error {
 export const readSession = (): ApiSession | null => {
   try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null') as ApiSession | null; } catch { return null; }
 };
-export const saveSession = (session: ApiSession | null) => session ? localStorage.setItem(SESSION_KEY, JSON.stringify(session)) : localStorage.removeItem(SESSION_KEY);
+export const saveSession = (session: ApiSession | null) => {
+  if (session) {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } else {
+    localStorage.removeItem(SESSION_KEY);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('revhub:session-expired'));
+  }
+};
 
 async function refreshSession(): Promise<string | null> {
   const current = readSession();

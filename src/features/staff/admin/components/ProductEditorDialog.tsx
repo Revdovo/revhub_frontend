@@ -138,6 +138,17 @@ export const ProductEditorDialog = ({
 
   const deleteExistingImage = async (imageId: string) => {
     if (!onDeleteImage || deletingImageId) return;
+    if (isActive && galleryItems.length <= 1) {
+      setImageError(
+        en
+          ? 'Active products must keep at least one image. Deactivate the product or upload another image first.'
+          : 'Sản phẩm đang mở bán cần ít nhất 1 ảnh. Hãy tắt mở bán hoặc tải thêm ảnh trước khi xóa.'
+      );
+      return;
+    }
+    if (typeof window !== 'undefined' && !window.confirm(en ? 'Delete this product image?' : 'Xác nhận xóa ảnh sản phẩm này?')) {
+      return;
+    }
     setImageError('');
     setDeletingImageId(imageId);
     try {
@@ -157,6 +168,38 @@ export const ProductEditorDialog = ({
     } finally {
       setDeletingImageId('');
     }
+  };
+
+  const hasValidPositiveSpec = (value: unknown) => {
+    if (typeof value === 'number') return Number.isFinite(value) && value > 0;
+    if (Array.isArray(value)) {
+      return value.some((entry) =>
+        typeof entry === 'number'
+          ? Number.isFinite(entry) && entry > 0
+          : Boolean(entry && typeof entry === 'object' && Number((entry as { kg?: number; mm?: number }).kg ?? (entry as { mm?: number }).mm) > 0)
+      );
+    }
+    return false;
+  };
+
+  const validateForActiveProduct = (specs: Record<string, unknown>, totalImages: number): string | null => {
+    if (totalImages <= 0) {
+      return en ? 'An active product must have at least one gallery image.' : 'Sản phẩm đang mở bán phải có ít nhất 1 ảnh.';
+    }
+    const missing: string[] = [];
+    for (const key of ['curbWeightKg', 'lengthMm', 'widthMm', 'heightMm', 'wheelbaseMm', 'seatHeightMm', 'groundClearanceMm']) {
+      if (!hasValidPositiveSpec(specs[key])) missing.push(key);
+    }
+    if (model.category !== 'ELECTRIC' && !hasValidPositiveSpec(specs.fuelTankL)) missing.push('fuelTankL');
+    for (const key of ['frontTire', 'rearTire']) {
+      if (typeof specs[key] !== 'string' || !String(specs[key]).trim()) missing.push(key);
+    }
+    if (missing.length > 0) {
+      return en
+        ? `Cannot activate product while required specs are missing: ${missing.join(', ')}.`
+        : `Không thể mở bán khi còn thiếu thông số bắt buộc: ${missing.join(', ')}.`;
+    }
+    return null;
   };
 
   return (
@@ -182,8 +225,24 @@ export const ProductEditorDialog = ({
             return;
           }
 
+          if (isActive) {
+            const activeError = validateForActiveProduct(specs as Record<string, unknown>, galleryItems.length + selectedFiles.length);
+            if (activeError) {
+              setError(activeError);
+              return;
+            }
+          }
+
           setSaving(true);
           try {
+            if (selectedFiles.length > 0) {
+              const uploaded = await onUpload(selectedFiles);
+              const nextImages = [...galleryItems, ...uploaded.images.map((img) => ({ id: img.id, url: img.url }))];
+              setGalleryItems(nextImages);
+              setSelectedFiles([]);
+              if (fileInput.current) fileInput.current.value = '';
+              await onMediaChange?.();
+            }
             await onSave({
               name: name.trim(),
               nameEn: nameEn.trim(),
@@ -255,10 +314,15 @@ export const ProductEditorDialog = ({
                   {onDeleteImage && item.id && (
                     <button
                       type="button"
-                      disabled={uploading || Boolean(deletingImageId)}
+                      disabled={uploading || Boolean(deletingImageId) || (isActive && galleryItems.length <= 1)}
+                      title={
+                        isActive && galleryItems.length <= 1
+                          ? (en ? 'Active products must keep at least one image.' : 'Sản phẩm đang mở bán cần giữ lại ít nhất 1 ảnh.')
+                          : undefined
+                      }
                       onClick={() => void deleteExistingImage(item.id!)}
                       aria-label={en ? `Delete image ${index + 1}` : `Xóa ảnh ${index + 1}`}
-                      className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-slate-950/75 text-xs font-bold text-white shadow hover:bg-rose-600 disabled:opacity-50"
+                      className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-slate-950/75 text-xs font-bold text-white shadow hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       {deletingImageId === item.id ? '…' : '×'}
                     </button>
@@ -389,9 +453,8 @@ export const ProductEditorDialog = ({
                     className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
                   >
                     <option value="">{en ? '— Not set —' : '— Chưa chọn —'}</option>
-                    <option value="MANUFACTURER">{en ? 'Manufacturer specification' : 'Hãng sản xuất (MANUFACTURER)'}</option>
-                    <option value="INDEPENDENT">{en ? 'Independent test source' : 'Nguồn độc lập (INDEPENDENT)'}</option>
-                    <option value="INTERNAL">{en ? 'Showroom measurement' : 'Đo thực tế tại showroom (INTERNAL)'}</option>
+                    <option value="MANUFACTURER">{en ? 'Manufacturer specification (MANUFACTURER)' : 'Hãng sản xuất (MANUFACTURER)'}</option>
+                    <option value="REVHUB_MEASURED">{en ? 'RevHub showroom measurement (REVHUB_MEASURED)' : 'Đo thực tế tại RevHub (REVHUB_MEASURED)'}</option>
                   </select>
                 </label>
                 <Field

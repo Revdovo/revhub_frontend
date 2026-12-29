@@ -2,8 +2,12 @@ import { Link, Outlet } from 'react-router';
 import { useApp } from '../context/AppContext';
 
 export function CustomerRouteGuard() {
-  const { currentUser, role, language, setActiveModal } = useApp();
+  const { currentUser, role, language, authReady, setActiveModal } = useApp();
   const en = language === 'en';
+
+  if (authReady === false) {
+    return <div className="grid min-h-[40vh] place-items-center text-sm text-slate-500">{en ? 'Checking session…' : 'Đang kiểm tra phiên đăng nhập…'}</div>;
+  }
 
   if (!currentUser) {
     return (

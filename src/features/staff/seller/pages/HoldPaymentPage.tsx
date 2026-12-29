@@ -5,6 +5,7 @@ import { useApp } from '../../../../context/AppContext';
 import { useStaffServices } from '../../../../services/staff/useStaffServices';
 import type { InventoryHold } from '../../../../types';
 import { formatDateTime, formatVehicleColor } from '../../../../utils/formatters';
+import { VIETNAM_PROVINCES } from '../../../../utils/provinces';
 import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 
 const PANEL = 'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
@@ -207,7 +208,11 @@ export const HoldPaymentPage = () => {
               <p className="text-xs font-semibold text-blue-900 dark:text-blue-200">{en ? 'Confirm counter deposit & create order' : 'Xác nhận đã thu cọc & chuyển thành đơn'}</p>
               <label className="block text-xs text-slate-600 dark:text-slate-300">
                 {en ? 'Registration province' : 'Tỉnh/thành đăng ký'}
-                <input value={province} maxLength={80} onChange={(e) => setProvince(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900" />
+                <select value={province} onChange={(e) => setProvince(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                  {VIETNAM_PROVINCES.map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
               </label>
               <label className="block text-xs text-slate-600 dark:text-slate-300">
                 {en ? 'Paperwork package' : 'Gói giấy tờ'}

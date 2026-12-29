@@ -58,8 +58,8 @@ export const AccountPage = () => {
   }, [currentUser?.id, currentUser?.name, currentUser?.phone]);
 
   const favorites = useAsyncResource<string[]>(
-    () => (isCustomer ? service.favorites.list() : Promise.resolve([])),
-    [service, isCustomer]
+    () => (isCustomer && currentUser?.id ? service.favorites.list() : Promise.resolve([])),
+    [service, isCustomer, currentUser?.id]
   );
   const products = useAsyncResource<MotorbikeModel[]>(
     () => (isCustomer ? service.catalog.list() : Promise.resolve([])),
@@ -339,7 +339,7 @@ export const AccountPage = () => {
               setPasswordMessage('');
               setPasswordError(false);
               try {
-                await api('/auth/password/change', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }, false);
+                await api('/auth/password/change', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
                 setPasswordMessage(en ? 'Password updated.' : 'Đã cập nhật mật khẩu.');
                 setCurrentPassword('');
                 setNewPassword('');

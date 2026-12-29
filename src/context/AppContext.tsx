@@ -101,9 +101,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const role: UserRole = currentUser ? currentUser.role : 'GUEST';
   const demoAccounts: UserAccount[] = [];
-  const acceptUser = (user: ApiUser) => setCurrentUser({ id: user.id, email: user.email, role: user.role === 'CUSTOMER' ? 'CUST' : user.role === 'SELLER' ? 'SALE' : 'ADMIN', name: user.full_name, phone: user.phone, department: user.department ?? undefined });
-  const reloadCurrentUser = async () => { try { acceptUser(await authApi.current()); } catch { setCurrentUser(null); } };
-  const logout = () => { void authApi.signOut().finally(() => { setCurrentUser(null); setCartCount(0); }); };
+  const resetUserState = useCallback(() => {
+    setFavoriteModelIds([]);
+    setCartItems([]);
+    setCartCount(0);
+    setOrders([]);
+    setCrmTasks([]);
+    setReviews([]);
+    setSelectedModelId(null);
+  }, []);
+  const acceptUser = (user: ApiUser) => {
+    setCurrentUser((prev) => {
+      if (prev && prev.id !== user.id) resetUserState();
+      return { id: user.id, email: user.email, role: user.role === 'CUSTOMER' ? 'CUST' : user.role === 'SELLER' ? 'SALE' : 'ADMIN', name: user.full_name, phone: user.phone, department: user.department ?? undefined };
+    });
+  };
+  const reloadCurrentUser = async () => { try { acceptUser(await authApi.current()); } catch { setCurrentUser(null); resetUserState(); } };
+  const logout = () => {
+    setCurrentUser(null);
+    resetUserState();
+    void authApi.signOut().catch(() => undefined);
+  };
 
   const refreshCartCount = useCallback(async () => {
     if (!currentUser || currentUser.role !== 'CUST') {
@@ -124,13 +142,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     const sync = () => { void refreshCartCount(); };
+    const handleSessionExpired = () => {
+      setCurrentUser(null);
+      resetUserState();
+    };
     window.addEventListener('focus', sync);
     window.addEventListener('storage', sync);
+    window.addEventListener('revhub:session-expired', handleSessionExpired);
     return () => {
       window.removeEventListener('focus', sync);
       window.removeEventListener('storage', sync);
+      window.removeEventListener('revhub:session-expired', handleSessionExpired);
     };
-  }, [refreshCartCount]);
+  }, [refreshCartCount, resetUserState]);
 
   useEffect(() => {
     let active = true;

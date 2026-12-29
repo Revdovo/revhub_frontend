@@ -16,8 +16,11 @@ export const LocalPaymentDemoPage = () => {
     try {
       await services.payments.completeLocalDemo(orderId, result);
       navigate(`/orders/${orderId}`, { replace: true, state: { demoResult: result } });
-    } catch {
-      setError(en ? 'Local payment mode is unavailable. Check the backend demo configuration.' : 'Chế độ thanh toán local hiện không khả dụng. Hãy kiểm tra cấu hình demo backend.');
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message.trim() : '';
+      setError(
+        msg || (en ? 'Local payment mode is unavailable. Check the backend demo configuration.' : 'Chế độ thanh toán local hiện không khả dụng. Hãy kiểm tra cấu hình demo backend.')
+      );
     } finally { setPending(false); }
   };
   return <main className="mx-auto max-w-xl px-4 py-12 text-slate-900 dark:text-slate-100">

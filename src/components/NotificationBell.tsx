@@ -7,7 +7,7 @@ import { useApp } from '../context/AppContext';
 type Notification = { id: string; title: string; body: string; entity_type?: string; entity_id?: string; created_at: string; read_at: string | null };
 
 export function NotificationBell() {
-  const { role } = useApp();
+  const { role, currentUser } = useApp();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[]>([]);
   const [unread, setUnread] = useState(0);
@@ -15,6 +15,12 @@ export function NotificationBell() {
   const rootRef = useRef<HTMLDivElement>(null);
 
   const load = async () => {
+    if (role === 'GUEST' && !currentUser?.id) {
+      setItems([]);
+      setUnread(0);
+      setError('');
+      return;
+    }
     try {
       const result = await api<{ data: Notification[]; unread: number }>('/notifications?pageSize=10');
       setItems(result.data);
@@ -25,7 +31,12 @@ export function NotificationBell() {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    setItems([]);
+    setUnread(0);
+    setError('');
+    void load();
+  }, [currentUser?.id, role]);
 
   useEffect(() => {
     if (!open) return;

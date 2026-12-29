@@ -110,19 +110,72 @@ export const createApiCustomerServices = (language: CustomerServices['language']
   checkout: {
     submit: async (request: CheckoutRequest) => call((async () => {
       if (!request.variantId) throw { code: 'UNAVAILABLE', message: 'No available color is selected', retryable: false } satisfies ServiceFailure;
-        const keyName = `revhub.checkout.${request.modelId}.${request.variantId}`;
-        let idempotencyKey = sessionStorage.getItem(keyName);
-        if (!idempotencyKey) { idempotencyKey = crypto.randomUUID(); sessionStorage.setItem(keyName, idempotencyKey); }
-        let result: Row;
-        try {
-          result = await api<Row>('/customer/orders', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify({ variantId: request.variantId, fullName: request.userName, phone: request.userPhone, identityNumber: request.userCccd, province: request.province, deliveryAddress: request.deliveryAddress, deliveryMethod: request.deliveryMethod, paperworkPackage: request.paperworkPackage }) });
-        } catch (error) {
-          if (error instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(error.status)) sessionStorage.removeItem(keyName);
-          throw error;
+      const keyName = `revhub.checkout.${request.modelId}.${request.variantId}`;
+      const payload = {
+        variantId: request.variantId,
+        fullName: request.userName,
+        phone: request.userPhone,
+        identityNumber: request.userCccd,
+        province: request.province,
+        deliveryAddress: request.deliveryAddress,
+        deliveryMethod: request.deliveryMethod,
+        paperworkPackage: request.paperworkPackage,
+      };
+      const fp = JSON.stringify(payload);
+      let idempotencyKey = '';
+      try {
+        const raw = sessionStorage.getItem(keyName);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { key?: string; fp?: string };
+          if (parsed.key && parsed.fp === fp) idempotencyKey = parsed.key;
         }
-        const order = orderFrom(await api<Row>(`/customer/orders/${result.id}`));
-        sessionStorage.removeItem(keyName);
-        return { order, paymentUrl: result.paymentUrl, paymentMode: result.paymentMode };
+      } catch {
+      }
+      if (!idempotencyKey) {
+        idempotencyKey = crypto.randomUUID();
+        sessionStorage.setItem(keyName, JSON.stringify({ key: idempotencyKey, fp }));
+      }
+      let result: Row;
+      try {
+        result = await api<Row>('/customer/orders', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(payload) });
+      } catch (error) {
+        if (error instanceof ApiError && error.status >= 400) sessionStorage.removeItem(keyName);
+        throw error;
+      }
+      sessionStorage.removeItem(keyName);
+      let order: OrderBooking;
+      try {
+        order = orderFrom(await api<Row>(`/customer/orders/${result.id}`));
+      } catch {
+        order = {
+          id: String(result.id),
+          orderCode: String(result.order_code ?? ''),
+          userId: String(result.buyer_id ?? ''),
+          userName: request.userName,
+          userPhone: request.userPhone,
+          userCccd: `••••••${String(request.userCccd).slice(-4)}`,
+          province: request.province,
+          deliveryAddress: request.deliveryAddress,
+          vehicleModelId: request.modelId,
+          vehicleModelName: '',
+          vehicleImage: '',
+          color: '',
+          status: (result.status as OrderBooking['status']) ?? 'PENDING',
+          deliveryMethod: request.deliveryMethod,
+          paperworkPackage: request.paperworkPackage,
+          basePrice: 0,
+          registrationFee: 0,
+          licensePlateFee: 0,
+          insuranceFee: 0,
+          deliveryFee: 0,
+          serviceFee: 0,
+          totalPrice: Number(result.total_amount ?? 0),
+          depositAmount: Number(result.deposit_amount ?? 0),
+          remainingBalance: Math.max(0, Number(result.total_amount ?? 0) - Number(result.deposit_amount ?? 0)),
+          createdAt: String(result.created_at ?? new Date().toISOString()),
+        };
+      }
+      return { order, paymentUrl: result.paymentUrl, paymentMode: result.paymentMode };
     })()),
   },
   payments: {
@@ -133,7 +186,17 @@ export const createApiCustomerServices = (language: CustomerServices['language']
     })()),
   },
   orders: {
-    list: async () => call((async () => (await api<{ data: Row[] }>('/customer/orders')).data.map(orderFrom))()),
+    list: async () => call((async () => {
+      const all: OrderBooking[] = [];
+      const pageSize = 50;
+      for (let page = 1; page <= 20; page += 1) {
+        const res = await api<{ data: Row[]; total?: number }>(`/customer/orders?page=${page}&pageSize=${pageSize}`);
+        const mapped = res.data.map(orderFrom);
+        all.push(...mapped);
+        if (mapped.length < pageSize || (typeof res.total === 'number' && all.length >= res.total)) break;
+      }
+      return all;
+    })()),
     byId: async (id) => call((async () => { try { return orderFrom(await api<Row>(`/customer/orders/${id}`)); } catch (error) { if (error instanceof ApiError && error.status === 404) return null; throw error; } })()),
     cancelPendingPayment: async (id) => call(api(`/customer/orders/${id}/payment/cancel`, { method: 'PATCH' }).then(() => undefined)),
     resumePayment: async (id) => call((async () => { const res = await api<{ url?: string; mode?: 'stripe' | 'local'; settled?: boolean }>(`/payments/orders/${id}/session`, { method: 'POST' }); return { paymentUrl: res.url, paymentMode: res.mode, settled: res.settled }; })()),

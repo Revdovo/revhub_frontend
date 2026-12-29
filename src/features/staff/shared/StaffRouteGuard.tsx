@@ -14,8 +14,12 @@ export const StaffRouteGuard = ({
   allowedRoles,
   children,
 }: StaffRouteGuardProps) => {
-  const { role, language } = useApp();
+  const { role, language, authReady } = useApp();
   const location = useLocation();
+
+  if (authReady === false) {
+    return <div className="grid min-h-[40vh] place-items-center text-sm text-slate-500">Đang kiểm tra phiên đăng nhập…</div>;
+  }
 
   const isAuthorized = allowedRoles.includes(role);
 

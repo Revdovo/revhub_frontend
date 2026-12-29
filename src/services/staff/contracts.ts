@@ -70,6 +70,7 @@ export interface StaffServices {
     scheduleAppointment(id: string, startsAt: string): Promise<OrderBooking>;
     recordBalancePayment(id: string, idempotencyKey: string): Promise<OrderBooking>;
     cancelOrRefundDemo(id: string, input: { reason: string }): Promise<OrderBooking>;
+    requestDepositRefund(id: string, reason: string): Promise<{ id: string; status: string }>;
   };
   products: { list(query?: string): Promise<MotorbikeModel[]>; incomplete(query?: string): Promise<IncompleteProduct[]>; byId(id: string): Promise<MotorbikeModel | null>; update(id: string, patch: ProductPatch): Promise<MotorbikeModel>; uploadImages(id: string, files: File[]): Promise<ProductImageUploadResult>; deleteImage(id: string, imageId: string): Promise<{ deleted: boolean }> };
   staff: {

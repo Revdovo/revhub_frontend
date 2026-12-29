@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Coins, PackagePlus, Users, Wallet } from 'lucide-react';
 import { api } from '../../../services/apiClient';
 import { useApp } from '../../../context/AppContext';
@@ -30,6 +30,7 @@ export function SalesAnalyticsPanel() {
   const [data, setData] = useState<SalesData | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     if (isAdmin) {
@@ -40,17 +41,22 @@ export function SalesAnalyticsPanel() {
   }, [isAdmin]);
 
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setBusy(true);
     setError('');
     try {
       const q = new URLSearchParams({ windowDays: String(days) });
       if (isAdmin && sellerId) q.set('sellerId', sellerId);
       const path = isAdmin ? '/admin/analytics/sales' : '/staff/analytics/sales';
-      setData(await api<SalesData>(`${path}?${q}`));
+      const result = await api<SalesData>(`${path}?${q}`);
+      if (seq === requestSeqRef.current) setData(result);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : en ? 'Could not load sales report.' : 'Không tải được báo cáo.');
+      if (seq === requestSeqRef.current) {
+        setData(null);
+        setError(cause instanceof Error ? cause.message : en ? 'Could not load sales report.' : 'Không tải được báo cáo.');
+      }
     } finally {
-      setBusy(false);
+      if (seq === requestSeqRef.current) setBusy(false);
     }
   }, [days, isAdmin, sellerId, en]);
 

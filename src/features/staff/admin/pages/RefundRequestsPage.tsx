@@ -51,6 +51,9 @@ export function RefundRequestsPage() {
   const en = language === 'en';
   const [items, setItems] = useState<RefundRequest[]>([]);
   const [status, setStatus] = useState('PENDING');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageSize = 20;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -61,16 +64,17 @@ export function RefundRequestsPage() {
     setBusy(true);
     setError('');
     try {
-      const q = new URLSearchParams({ page: '1', pageSize: '50' });
+      const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (status) q.set('status', status);
-      const r = await api<{ data: RefundRequest[] }>(`/admin/refund-requests?${q}`);
+      const r = await api<{ data: RefundRequest[]; total?: number }>(`/admin/refund-requests?${q}`);
       setItems(r.data);
+      setTotal(typeof r.total === 'number' ? r.total : r.data.length);
     } catch (e) {
       setError(e instanceof Error ? e.message : en ? 'Could not load refund requests.' : 'Không tải được yêu cầu hoàn cọc.');
     } finally {
       setBusy(false);
     }
-  }, [status, en]);
+  }, [status, page, en]);
 
   useEffect(() => {
     void load();
@@ -111,8 +115,8 @@ export function RefundRequestsPage() {
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {en
-              ? 'Only Stripe deposits are refunded. Orders and VINs are released only after Stripe confirmation.'
-              : 'Chỉ hoàn khoản cọc Stripe. Đơn và VIN chỉ được hủy sau xác nhận thành công từ Stripe.'}
+              ? 'Supports verified Stripe and dealership deposits. Orders and VINs are released after refund confirmation.'
+              : 'Hỗ trợ hoàn tiền cọc Stripe và cọc thu tại đại lý. Đơn và VIN chỉ được hủy sau khi xác nhận hoàn cọc.'}
           </p>
         </div>
 
@@ -125,7 +129,7 @@ export function RefundRequestsPage() {
                 role="tab"
                 type="button"
                 aria-selected={active}
-                onClick={() => setStatus(tab.value)}
+                onClick={() => { setStatus(tab.value); setPage(1); }}
                 className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition ${
                   active
                     ? 'bg-brand-700 text-white shadow-xs'
@@ -177,6 +181,12 @@ export function RefundRequestsPage() {
                   <StatusBadge tone={STATUS_TONE[item.status]}>
                     {STATUS_LABELS[item.status]?.[en ? 'en' : 'vi'] ?? item.status}
                   </StatusBadge>
+                  {item.reason.startsWith('[Seller yêu cầu]') && (
+                    <StatusBadge tone="info">{en ? 'From Seller' : 'Seller gửi'}</StatusBadge>
+                  )}
+                  {item.reason.startsWith('[Admin yêu cầu]') && (
+                    <StatusBadge tone="neutral">{en ? 'From Admin' : 'Admin gửi'}</StatusBadge>
+                  )}
                 </div>
                 <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">{item.reason}</p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -243,6 +253,32 @@ export function RefundRequestsPage() {
         ))}
       </div>
 
+      {total > pageSize && (
+        <div className="mt-4 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>
+            {en ? `Page ${page} / ${Math.ceil(total / pageSize)}` : `Trang ${page} / ${Math.ceil(total / pageSize)}`}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy || page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+            >
+              {en ? 'Previous' : 'Trước'}
+            </button>
+            <button
+              type="button"
+              disabled={busy || page >= Math.ceil(total / pageSize)}
+              onClick={() => setPage((p) => p + 1)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+            >
+              {en ? 'Next' : 'Sau'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <ConfirmDialog
         open={Boolean(confirmAction)}
         title={
@@ -257,8 +293,8 @@ export function RefundRequestsPage() {
                   ? `Reject refund request for order ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id} with reason: "${(reason[confirmAction.item.id] ?? '').trim()}"?`
                   : `Từ chối yêu cầu hoàn cọc của đơn ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id} với lý do: "${(reason[confirmAction.item.id] ?? '').trim()}"?`)
               : (en
-                  ? `Refund ${formatVnd(Number(confirmAction.item.amount), 'en')} for order ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id}? This action triggers a real Stripe refund.`
-                  : `Hoàn ${formatVnd(Number(confirmAction.item.amount), 'vi')} cho đơn ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id}? Thao tác này sẽ gửi lệnh hoàn tiền tới Stripe.`)
+                  ? `Refund ${formatVnd(Number(confirmAction.item.amount), 'en')} for order ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id}? Stripe deposits are refunded automatically; dealership deposits will be marked refunded and cancel the order.`
+                  : `Hoàn ${formatVnd(Number(confirmAction.item.amount), 'vi')} cho đơn ${confirmAction.item.order?.order_code ?? confirmAction.item.order_id}? Cọc Stripe sẽ được hoàn tự động; cọc tại đại lý sẽ được xác nhận hoàn và hủy đơn.`)
             : ''
         }
         confirmLabel={

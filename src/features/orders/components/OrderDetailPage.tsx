@@ -61,25 +61,31 @@ export const OrderDetailPage = () => {
   const [refundError, setRefundError] = useState('');
   const [refundBusy, setRefundBusy] = useState(false);
 
+  const resource = useAsyncResource<OrderBooking | null>(
+    () => service.orders.byId(orderId),
+    [service, orderId]
+  );
+  const order = resource.data;
+  const hasActiveRefund = Boolean(
+    order?.refundRequest && ['PENDING', 'PROCESSING'].includes(order.refundRequest.status)
+  );
+
   const todayStr = localDateInputValue(new Date());
-  const validSlots =
-    appointmentDay === todayStr
-      ? ALL_APPOINTMENT_SLOTS.filter(
-          (slot) => new Date(`${appointmentDay}T${slot}:00`).getTime() > Date.now() + 5 * 60_000
-        )
-      : ALL_APPOINTMENT_SLOTS;
+  const holdExpiryDateStr = order?.holdExpiresAt ? localDateInputValue(order.holdExpiresAt) : '';
+  const holdExpiryMs = order?.holdExpiresAt ? Date.parse(order.holdExpiresAt) : NaN;
+  const validSlots = ALL_APPOINTMENT_SLOTS.filter((slot) => {
+    if (!appointmentDay) return true;
+    const slotMs = new Date(`${appointmentDay}T${slot}:00`).getTime();
+    if (appointmentDay === todayStr && slotMs <= Date.now() + 5 * 60_000) return false;
+    if (holdExpiryDateStr && appointmentDay === holdExpiryDateStr && Number.isFinite(holdExpiryMs) && slotMs > holdExpiryMs) return false;
+    return true;
+  });
 
   useEffect(() => {
     if (validSlots.length > 0 && !validSlots.includes(appointmentSlot)) {
       setAppointmentSlot(validSlots[0]);
     }
   }, [appointmentDay, appointmentSlot, validSlots]);
-
-  const resource = useAsyncResource<OrderBooking | null>(
-    () => service.orders.byId(orderId),
-    [service, orderId]
-  );
-  const order = resource.data;
 
   useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -278,8 +284,11 @@ export const OrderDetailPage = () => {
       await service.orders.scheduleAppointment(order.id, startsAt.toISOString());
       setRescheduling(false);
       resource.retry();
-    } catch {
-      setAppointmentError(en ? 'That time is outside the current vehicle hold. Choose another slot before the hold expires.' : 'Khung giờ nằm ngoài thời hạn giữ xe. Hãy chọn giờ khác trước khi hết hạn giữ.');
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message.trim() : '';
+      setAppointmentError(
+        msg || (en ? 'That time is outside the current vehicle hold. Choose another slot before the hold expires.' : 'Khung giờ nằm ngoài thời hạn giữ xe. Hãy chọn giờ khác trước khi hết hạn giữ.')
+      );
     } finally { setAppointmentPending(false); }
   };
 
@@ -474,7 +483,7 @@ export const OrderDetailPage = () => {
                   <dt className="text-xs text-slate-500 dark:text-slate-400">{en ? 'Appointment' : 'Lịch hẹn'}</dt>
                   <dd className="mt-1 font-semibold">{formatDateTime(order.appointmentDate, language)}</dd>
                 </div>
-                {order.status === 'DEPOSITED' && (
+                {order.status === 'DEPOSITED' && !hasActiveRefund && (
                   <button
                     type="button"
                     onClick={() => {
@@ -563,7 +572,7 @@ export const OrderDetailPage = () => {
             </p>
           )}
 
-          {order.status === 'DEPOSITED' && (!order.appointmentDate || rescheduling) && (
+          {order.status === 'DEPOSITED' && !hasActiveRefund && (!order.appointmentDate || rescheduling) && (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <h2 className="font-bold">
                 {order.appointmentDate

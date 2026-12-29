@@ -190,6 +190,7 @@ export function ChatWidget() {
     if (!customerAccount || !currentUser) {
       loadGenRef.current += 1; sessionRef.current = ''; cursorRef.current = '';
       setSession(''); setMessages([]); setHistory([]); setChatStatus('AI_ACTIVE'); setHistoryLoading(false); setHistoryError('');
+      setRideRequestFor(null); setRideRequestSent(false); setRideRequestError(''); rideRequestKey.current = '';
       return () => { active = false; };
     }
     const restore = async () => {
@@ -623,15 +624,18 @@ export function ChatWidget() {
             })}
 
             {rideRequestFor && (
-              <form className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/30" onSubmit={async (event) => {
+              <form
+                className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/30"
+                onChange={() => { rideRequestKey.current = ''; }}
+                onSubmit={async (event) => {
                 event.preventDefault(); if (rideRequestBusy || rideRequestSent) return;
                 const form = new FormData(event.currentTarget);
                 const cleanName = String(form.get('name') ?? '').trim();
                 const cleanPhone = String(form.get('phone') ?? '').replace(/[\s.-]/g, '').trim();
                 const cleanShowroom = String(form.get('showroom') ?? '').trim();
                 const cleanTime = String(form.get('time') ?? '').trim();
-                if (cleanName.length < 2 || !/^(0|\+?84)[0-9]{8,10}$/.test(cleanPhone) || cleanTime.length < 2) {
-                  setRideRequestError('Vui lòng nhập họ tên, số điện thoại hợp lệ và khung thời gian.');
+                if (cleanName.length < 2 || !/^(0|\+?84)[0-9]{8,10}$/.test(cleanPhone) || cleanTime.length < 3) {
+                  setRideRequestError('Vui lòng nhập họ tên, số điện thoại hợp lệ và khung thời gian (tối thiểu 3 ký tự).');
                   return;
                 }
                 setRideRequestError('');
@@ -652,6 +656,7 @@ export function ChatWidget() {
                   });
                   setRideRequestSent(true);
                 } catch (cause) {
+                  rideRequestKey.current = '';
                   setRideRequestError(cause instanceof Error ? cause.message : 'Chưa gửi được yêu cầu. Vui lòng thử lại.');
                 } finally { setRideRequestBusy(false); }
               }}>
@@ -660,16 +665,16 @@ export function ChatWidget() {
                 {rideRequestSent ? (
                   <div className="space-y-2">
                     <p>Đã ghi nhận yêu cầu. Nhân viên showroom sẽ liên hệ xác nhận; đây chưa phải lịch hẹn đã đặt.</p>
-                    <button type="button" onClick={() => setRideRequestFor(null)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-700 shadow-xs dark:bg-slate-800 dark:text-slate-200">Đóng</button>
+                    <button type="button" onClick={() => { setRideRequestFor(null); rideRequestKey.current = ''; }} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-700 shadow-xs dark:bg-slate-800 dark:text-slate-200">Đóng</button>
                   </div>
                 ) : <>
                   <input required minLength={2} maxLength={120} name="name" placeholder="Họ tên" className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                   <input required minLength={9} maxLength={15} name="phone" placeholder="Số điện thoại (VD: 0901234567)" className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                   <input name="showroom" maxLength={160} placeholder="Showroom mong muốn (không bắt buộc)" className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
-                  <input required minLength={2} maxLength={160} name="time" placeholder="Khung thời gian mong muốn" className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+                  <input required minLength={3} maxLength={160} name="time" placeholder="Khung thời gian mong muốn (tối thiểu 3 ký tự)" className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                   <label className="flex gap-2"><input required type="checkbox" name="consent" /> Tôi đồng ý để nhân viên liên hệ nhằm xác nhận yêu cầu.</label>
                   <button type="submit" disabled={rideRequestBusy} className="mt-2 rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white disabled:opacity-50">{rideRequestBusy ? 'Đang gửi…' : 'Gửi yêu cầu'}</button>
-                  <button type="button" onClick={() => setRideRequestFor(null)} className="ml-2 rounded-lg px-3 py-2 text-slate-600 hover:bg-emerald-100/70 dark:text-slate-300 dark:hover:bg-emerald-900/40">Đóng</button>
+                  <button type="button" onClick={() => { setRideRequestFor(null); rideRequestKey.current = ''; }} className="ml-2 rounded-lg px-3 py-2 text-slate-600 hover:bg-emerald-100/70 dark:text-slate-300 dark:hover:bg-emerald-900/40">Đóng</button>
                 </>}
               </form>
             )}

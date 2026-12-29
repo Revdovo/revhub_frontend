@@ -50,7 +50,8 @@ function RouteLoading() {
 }
 
 function StaffPortal() {
-  const { role } = useApp();
+  const { role, authReady } = useApp();
+  if (authReady === false) return <RouteLoading />;
   if (role !== 'SALE' && role !== 'ADMIN') return <StaffWelcomePage />;
   return <StaffServicesProvider><StaffShell /></StaffServicesProvider>;
 }
@@ -85,6 +86,7 @@ function AppRoutes() {
         <Route path="today" element={<TodayPage />} />
         <Route path="chats" element={<SellerChatsPage />} />
         <Route path="inventory" element={<SellerInventoryPage />} />
+        <Route path="inventory/:vinId" element={<SellerInventoryPage />} />
         <Route path="holds/:holdId" element={<HoldPaymentPage />} />
         <Route path="customers" element={<SellerCustomersPage />} />
         <Route path="customers/:customerId" element={<CustomerDetailPage />} />

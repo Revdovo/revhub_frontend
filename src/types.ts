@@ -204,6 +204,7 @@ export interface CrmLead {
   phone: string;
   ownerSellerId?: string;
   status: LeadStatus;
+  notes?: string;
   relatedOrderIds: string[];
   createdAt: string;
 }

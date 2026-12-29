@@ -53,7 +53,7 @@ import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 const VIN_REGEX = /^[A-HJ-NPR-Z0-9]{17}$/;
 
 export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => {
-  const { language, role, currentUser, models } = useApp();
+  const { language, role, currentUser, models, systemConfig } = useApp();
   const en = language === 'en';
   const t = TRANSLATIONS[language];
   const services = useStaffServices();
@@ -80,6 +80,11 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
   const [customerPhone, setCustomerPhone] = useState('');
   const [confirmReleaseHoldId, setConfirmReleaseHoldId] = useState<string | null>(null);
   const [confirmBalanceOrder, setConfirmBalanceOrder] = useState<OrderBooking | null>(null);
+  const [confirmCompleteOrder, setConfirmCompleteOrder] = useState<OrderBooking | null>(null);
+  const [advancingOrderId, setAdvancingOrderId] = useState('');
+  const [outcomeBusy, setOutcomeBusy] = useState(false);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [creatingStaff, setCreatingStaff] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
   // CRM Follow-up State
@@ -277,12 +282,23 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
   }, [services, role, page, isCrmWorkflow]);
 
   const vehicleDetail = page.includes('inventory') && params.vinId;
-  const detailVehicle = vehicleDetail
+  const [fetchedVehicle, setFetchedVehicle] = useState<IndividualVehicle | null>(null);
+  const rowVehicle = vehicleDetail
     ? rows.find(
         (item): item is IndividualVehicle =>
-          'vinNumber' in item && item.id === params.vinId
+          'vinNumber' in item && (item.id === params.vinId || item.vinNumber === params.vinId)
       )
     : null;
+  useEffect(() => {
+    setFetchedVehicle(null);
+    if (!vehicleDetail || !params.vinId || rowVehicle) return;
+    let active = true;
+    void services.inventory.byVin(params.vinId).then((found) => {
+      if (active && found) setFetchedVehicle(found);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [services, vehicleDetail, params.vinId, rowVehicle]);
+  const detailVehicle = rowVehicle ?? fetchedVehicle;
 
   const holdVehicle = async () => {
     if (!selected) return;
@@ -503,7 +519,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                   {en ? 'Hold vehicle' : 'Giữ xe'}
                 </button>
               )}
-              {role === 'ADMIN' && item.status !== 'SOLD' && (
+              {role === 'ADMIN' && item.status === 'AVAILABLE' && (
                 <button
                   onClick={() =>
                     openActionForm({
@@ -570,7 +586,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                 </button>
               )}
               <Link
-                to={`/staff/${role === 'ADMIN' ? 'admin' : 'seller'}/inventory/${item.id}`}
+                to={`/staff/${role === 'ADMIN' ? 'admin' : 'seller'}/inventory/${encodeURIComponent(item.vinNumber)}`}
                 className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-semibold dark:border-slate-700"
               >
                 {en ? 'Details' : 'Chi tiết'}
@@ -619,23 +635,33 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             </span>
           </div>
 
-          <p className="mt-3 border-t border-slate-100 pt-3 text-sm font-semibold dark:border-slate-800">
-            {formatVnd(item.depositAmount, language)}{' '}
-            <span className="font-normal text-slate-500">
-              {item.status === 'PENDING' ? (en ? 'deposit due' : 'cọc cần thanh toán') : (en ? 'deposit paid' : 'đã thanh toán cọc')}
-            </span>
-          </p>
-          <p className="mt-2 text-sm">
-            {balanceSettled ? (
-              <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                {en ? 'Dealership balance settled' : 'Thanh toán phần còn lại: Đã thu đủ'}
-              </span>
-            ) : (
-              <>
-                {en ? 'Balance due at dealership' : 'Còn phải trả tại đại lý'}: <strong>{formatVnd(balanceAmount, language)}</strong>
-              </>
-            )}
-          </p>
+          {item.status === 'CANCELLED' ? (
+            <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-500 dark:border-slate-800">
+              {item.refundRequest?.status === 'REFUNDED'
+                ? (en ? 'Order cancelled · Deposit refunded' : 'Đơn đã hủy · Đã hoàn tiền cọc')
+                : (en ? 'Order cancelled' : 'Đơn đã hủy')}
+            </p>
+          ) : (
+            <>
+              <p className="mt-3 border-t border-slate-100 pt-3 text-sm font-semibold dark:border-slate-800">
+                {formatVnd(item.depositAmount, language)}{' '}
+                <span className="font-normal text-slate-500">
+                  {item.status === 'PENDING' ? (en ? 'deposit due' : 'cọc cần thanh toán') : (en ? 'deposit paid' : 'đã thanh toán cọc')}
+                </span>
+              </p>
+              <p className="mt-2 text-sm">
+                {balanceSettled ? (
+                  <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                    {en ? 'Dealership balance settled' : 'Thanh toán phần còn lại: Đã thu đủ'}
+                  </span>
+                ) : (
+                  <>
+                    {en ? 'Balance due at dealership' : 'Còn phải trả tại đại lý'}: <strong>{formatVnd(balanceAmount, language)}</strong>
+                  </>
+                )}
+              </p>
+            </>
+          )}
           {item.appointmentDate && <p className="mt-1 text-sm text-slate-600">{en ? 'Appointment' : 'Lịch hẹn'}: {formatDateTime(item.appointmentDate, language)}</p>}
 
           {params.orderId && (
@@ -660,7 +686,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           {(role === 'ADMIN' || role === 'SALE') && !['COMPLETED', 'CANCELLED'].includes(item.status) && (
             <div className="mt-3 flex flex-wrap gap-2">
               <button
-                disabled={item.status === 'PENDING' || item.status === 'DEPOSITED'}
+                disabled={item.status === 'PENDING' || item.status === 'DEPOSITED' || advancingOrderId === item.id}
                 onClick={async () => {
                   const next: Record<OrderBooking['status'], OrderBooking['status'] | undefined> = {
                     PENDING: undefined,
@@ -670,22 +696,29 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                     COMPLETED: undefined,
                     CANCELLED: undefined,
                   };
-
+                  const targetStatus = next[item.status];
+                  if (!targetStatus) return;
+                  if (targetStatus === 'COMPLETED') {
+                    setConfirmCompleteOrder(item);
+                    return;
+                  }
+                  setAdvancingOrderId(item.id);
                   try {
-                    if (!next[item.status]) return;
-                    await services.orders.updateStatus(item.id, next[item.status]!);
+                    await services.orders.updateStatus(item.id, targetStatus);
                     setNotice(en ? 'Order status updated.' : 'Đã cập nhật trạng thái đơn.');
                     await load();
                   } catch (cause) {
                     setError(getStaffFailureText(cause, en, en ? 'Could not update order status.' : 'Không thể cập nhật trạng thái đơn.'));
+                  } finally {
+                    setAdvancingOrderId('');
                   }
                 }}
                 className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white disabled:opacity-40"
               >
-                {en ? 'Advance order' : 'Chuyển bước đơn hàng'}
+                {advancingOrderId === item.id ? (en ? 'Updating…' : 'Đang cập nhật…') : (en ? 'Advance order' : 'Chuyển bước đơn hàng')}
               </button>
 
-              {['DEPOSITED', 'DOCS_PROCESSING'].includes(item.status) && (
+              {item.status === 'DEPOSITED' && !(item.refundRequest && ['PENDING', 'PROCESSING'].includes(item.refundRequest.status)) && (
                 <button
                   onClick={() =>
                     openActionForm({
@@ -766,11 +799,97 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             </div>
           )}
 
-          {['ADMIN', 'SALE'].includes(role) && item.status === 'DEPOSITED' && (
-            <button onClick={() => setConfirmBalanceOrder(item)} className="mt-3 min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white">
-              {en ? `Record dealership balance · ${formatVnd(balanceAmount, language)}` : `Ghi nhận số dư tại đại lý · ${formatVnd(balanceAmount, language)}`}
-            </button>
+          {item.refundRequest && (
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+              <span className="font-semibold">
+                {item.refundRequest.status === 'PENDING'
+                  ? (en ? 'Refund request: Pending Admin review' : 'Yêu cầu hoàn cọc: Chờ Admin duyệt')
+                  : item.refundRequest.status === 'PROCESSING'
+                    ? (en ? 'Refund request: Processing' : 'Yêu cầu hoàn cọc: Đang xử lý')
+                    : item.refundRequest.status === 'REFUNDED'
+                      ? (en ? 'Refund request: Refunded' : 'Yêu cầu hoàn cọc: Đã hoàn tiền')
+                      : item.refundRequest.status === 'REJECTED'
+                        ? (en ? 'Refund request: Rejected' : 'Yêu cầu hoàn cọc: Đã từ chối')
+                        : (en ? 'Refund request: Failed' : 'Yêu cầu hoàn cọc: Lỗi xử lý')}
+              </span>
+              {item.refundRequest.reason ? ` — ${item.refundRequest.reason}` : ''}
+            </div>
           )}
+
+          {['ADMIN', 'SALE'].includes(role) && item.status === 'DEPOSITED' && (() => {
+            const hasActiveRefund = Boolean(
+              item.refundRequest && ['PENDING', 'PROCESSING'].includes(item.refundRequest.status)
+            );
+            const missingAppointment = !item.appointmentDate;
+            const balanceDisabled = hasActiveRefund || missingAppointment;
+            return (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={balanceDisabled}
+                  title={
+                    hasActiveRefund
+                      ? (en
+                          ? 'Disabled while a deposit refund request is pending or processing.'
+                          : 'Tạm khóa khi đơn đang có yêu cầu hoàn cọc chờ duyệt hoặc đang xử lý.')
+                      : missingAppointment
+                        ? (en
+                            ? 'Schedule an appointment before recording dealership balance payment.'
+                            : 'Cần đặt lịch hẹn nhận xe trước khi ghi nhận số dư tại đại lý.')
+                        : undefined
+                  }
+                  onClick={() => setConfirmBalanceOrder(item)}
+                  className="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {en ? `Record dealership balance · ${formatVnd(balanceAmount, language)}` : `Ghi nhận số dư tại đại lý · ${formatVnd(balanceAmount, language)}`}
+                </button>
+                {(!item.refundRequest || ['REJECTED', 'FAILED'].includes(item.refundRequest.status)) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openActionForm({
+                      title: en ? 'Request deposit refund' : 'Yêu cầu hoàn cọc',
+                      description: en
+                        ? 'Send a deposit refund request to Admin for review and Stripe refund approval.'
+                        : 'Gửi yêu cầu hoàn tiền cọc lên Quản trị viên (Admin) xem xét và phê duyệt hoàn qua Stripe.',
+                      fields: [
+                        {
+                          key: 'reason',
+                          label: en ? 'Refund reason' : 'Lý do hoàn cọc',
+                          type: 'textarea',
+                          required: true,
+                          maxLength: 980,
+                        },
+                      ],
+                      submitLabel: en ? 'Send refund request' : 'Gửi yêu cầu hoàn cọc',
+                      danger: true,
+                      onSubmit: async (values) => {
+                        const cleanReason = values.reason.trim();
+                        if (cleanReason.length < 8) {
+                          throw new Error(
+                            en
+                              ? 'Please enter a reason (at least 8 characters).'
+                              : 'Vui lòng nhập lý do tối thiểu 8 ký tự.'
+                          );
+                        }
+                        await services.orders.requestDepositRefund(item.id, cleanReason);
+                        setNotice(
+                          en
+                            ? 'Deposit refund request sent to Admin for review.'
+                            : 'Đã gửi yêu cầu hoàn cọc tới quản trị viên.'
+                        );
+                        await load();
+                      },
+                    })
+                  }
+                  className="min-h-10 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                  {en ? 'Request deposit refund' : 'Yêu cầu hoàn cọc'}
+                </button>
+              )}
+              </div>
+            );
+          })()}
         </article>
       );
     }
@@ -966,12 +1085,14 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             >
               {en ? 'View hold' : 'Chi tiết'}
             </Link>
-            <button
-              onClick={() => setConfirmReleaseHoldId(item.id)}
-              className="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 dark:border-rose-900 dark:text-rose-300"
-            >
-              {en ? 'Release' : 'Nhả xe'}
-            </button>
+            {!item.depositReceivedAt && (
+              <button
+                onClick={() => setConfirmReleaseHoldId(item.id)}
+                className="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 dark:border-rose-900 dark:text-rose-300"
+              >
+                {en ? 'Release' : 'Nhả xe'}
+              </button>
+            )}
           </div>
         </article>
       );
@@ -1074,10 +1195,16 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                     return;
                   }
 
-                  const holds = await services.holds.list({
-                    sellerId: item.account.id,
-                    status: 'ACTIVE',
-                  });
+                  let holds: InventoryHold[] = [];
+                  try {
+                    holds = await services.holds.list({
+                      sellerId: item.account.id,
+                      status: 'ACTIVE',
+                    });
+                  } catch (cause) {
+                    setError(getStaffFailureText(cause, en, en ? 'Could not load seller holds.' : 'Không tải được danh sách giữ xe của nhân viên.'));
+                    return;
+                  }
 
                   openActionForm({
                     title: en
@@ -1163,8 +1290,9 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
           {role === 'ADMIN' && item.status === 'PENDING' && (
             <div className="mt-3 flex gap-2">
               <button
-                disabled={approvalExpired}
+                disabled={approvalExpired || approvalBusy}
                 onClick={async () => {
+                  setApprovalBusy(true);
                   try {
                     await services.approvals.decide(item.id, 'APPROVED');
                     setNotice(en ? 'Request approved.' : 'Đã duyệt yêu cầu.');
@@ -1178,6 +1306,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                       )
                     );
                     await load();
+                  } finally {
+                    setApprovalBusy(false);
                   }
                 }}
                 className="min-h-10 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white disabled:opacity-40"
@@ -1405,6 +1535,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
         <form
           onSubmit={async (event) => {
             event.preventDefault();
+            if (creatingStaff) return;
+            setCreatingStaff(true);
             try {
               await services.staff.create({
                 name: staffName.trim(),
@@ -1430,6 +1562,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                   en ? 'Could not create seller.' : 'Không thể tạo nhân viên.'
                 )
               );
+            } finally {
+              setCreatingStaff(false);
             }
           }}
           className="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-3"
@@ -1477,8 +1611,8 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
             >
               {en ? 'Cancel' : 'Hủy'}
             </button>
-            <button className="min-h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">
-              {en ? 'Create seller account' : 'Tạo tài khoản nhân viên'}
+            <button disabled={creatingStaff} className="min-h-11 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
+              {creatingStaff ? (en ? 'Creating…' : 'Đang tạo…') : (en ? 'Create seller account' : 'Tạo tài khoản nhân viên')}
             </button>
           </div>
         </form>
@@ -1750,7 +1884,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               {en ? 'Hold this vehicle' : 'Giữ xe này'}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              {selected.vinNumber} · {en ? '4 hours' : '4 giờ'}
+              {selected.vinNumber} · {systemConfig.reservationHoldHours || 48} {en ? 'hours' : 'giờ'}
             </p>
 
             <label className="mt-5 block text-sm font-medium">
@@ -1886,15 +2020,31 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                 {en ? 'Cancel' : 'Hủy'}
               </button>
               <button
+                disabled={outcomeBusy}
                 onClick={async () => {
+                  if (outcomeBusy) return;
                   setOutcomeError('');
+                  const needsFutureCallback = outcome === 'CALL_BACK';
+                  if (needsFutureCallback && !callbackDate) {
+                    setOutcomeError(en ? 'Choose a callback date and time.' : 'Vui lòng chọn ngày giờ gọi lại.');
+                    return;
+                  }
+                  let callbackIso: string | undefined;
+                  if (['CALL_BACK', 'NO_ANSWER'].includes(outcome) && callbackDate) {
+                    const ts = Date.parse(callbackDate);
+                    if (!Number.isFinite(ts) || ts <= Date.now()) {
+                      setOutcomeError(en ? 'Callback time must be in the future.' : 'Thời gian gọi lại phải ở trong tương lai.');
+                      return;
+                    }
+                    callbackIso = new Date(ts).toISOString();
+                  }
+                  setOutcomeBusy(true);
                   try {
-                    const includeCallback = ['CALL_BACK', 'NO_ANSWER'].includes(outcome) && Boolean(callbackDate);
                     await services.crm.tasks.recordOutcome(
                       outcomeTask.id,
                       outcome,
                       note.trim(),
-                      includeCallback ? new Date(callbackDate).toISOString() : undefined
+                      callbackIso
                     );
                     setOutcomeTask(null);
                     setNotice(
@@ -1909,11 +2059,13 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                         en ? 'Could not save outcome.' : 'Không thể lưu kết quả chăm sóc.'
                       )
                     );
+                  } finally {
+                    setOutcomeBusy(false);
                   }
                 }}
-                className="min-h-11 flex-1 rounded-xl bg-blue-700 text-sm font-semibold text-white"
+                className="min-h-11 flex-1 rounded-xl bg-blue-700 text-sm font-semibold text-white disabled:opacity-50"
               >
-                {en ? 'Save outcome' : 'Lưu kết quả'}
+                {outcomeBusy ? (en ? 'Saving…' : 'Đang lưu…') : (en ? 'Save outcome' : 'Lưu kết quả')}
               </button>
             </div>
           </section>
@@ -2171,7 +2323,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                 className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
               >
                 <option value="">{en ? 'Choose a vehicle hold' : 'Chọn xe cần gia hạn'}</option>
-                {rows.filter((row): row is InventoryHold => 'vehicleId' in row && 'expiresAt' in row && row.status === 'ACTIVE').map((hold) => <option key={hold.vehicleId} value={hold.vehicleId}>{hold.customerName} · {hold.vehicleId.slice(0, 8)}</option>)}
+                {rows.filter((row): row is InventoryHold => 'vehicleId' in row && 'expiresAt' in row && row.status === 'ACTIVE' && Date.parse(row.expiresAt) > Date.now()).map((hold) => <option key={hold.vehicleId} value={hold.vehicleId}>{hold.customerName} · {hold.vehicleId.slice(0, 8)}</option>)}
               </select>
             </label>
 
@@ -2187,6 +2339,7 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
               </button>
               <button
                 disabled={
+                  approvalBusy ||
                   !reason.trim() ||
                   !approvalVehicleId ||
                   !Number.isInteger(Number(approvalAmount)) ||
@@ -2194,7 +2347,9 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                   Number(approvalAmount) > 168
                 }
                 onClick={async () => {
+                  if (approvalBusy) return;
                   setApprovalError('');
+                  setApprovalBusy(true);
                   try {
                     await services.approvals.create({
                       type: 'HOLD_EXTENSION',
@@ -2215,16 +2370,48 @@ export const StaffWorkflowPage = ({ page: pageOverride }: { page?: string }) => 
                         en ? 'Could not send request.' : 'Không thể gửi yêu cầu.'
                       )
                     );
+                  } finally {
+                    setApprovalBusy(false);
                   }
                 }}
                 className="min-h-11 flex-1 rounded-xl bg-blue-700 text-sm font-semibold text-white disabled:opacity-40"
               >
-                {en ? 'Submit request' : 'Gửi yêu cầu'}
+                {approvalBusy ? (en ? 'Sending…' : 'Đang gửi…') : (en ? 'Submit request' : 'Gửi yêu cầu')}
               </button>
             </div>
           </section>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmCompleteOrder)}
+        title={en ? 'Confirm final vehicle handover?' : 'Xác nhận hoàn tất bàn giao xe?'}
+        description={
+          confirmCompleteOrder
+            ? en
+              ? `Order ${confirmCompleteOrder.orderCode} will be marked COMPLETED and VIN ${confirmCompleteOrder.vinNumber ?? ''} will be permanently marked SOLD.`
+              : `Đơn ${confirmCompleteOrder.orderCode} sẽ chuyển sang Hoàn tất và VIN ${confirmCompleteOrder.vinNumber ?? ''} sẽ chuyển sang Đã bán.`
+            : ''
+        }
+        confirmLabel={en ? 'Complete handover' : 'Hoàn tất bàn giao'}
+        cancelLabel={en ? 'Cancel' : 'Quay lại'}
+        busy={confirmBusy}
+        onConfirm={async () => {
+          if (!confirmCompleteOrder || confirmBusy) return;
+          setConfirmBusy(true);
+          try {
+            await services.orders.updateStatus(confirmCompleteOrder.id, 'COMPLETED');
+            setConfirmCompleteOrder(null);
+            setNotice(en ? 'Order completed.' : 'Đã hoàn tất đơn hàng.');
+            await load();
+          } catch (cause) {
+            setError(getStaffFailureText(cause, en, en ? 'Could not complete order.' : 'Không thể hoàn tất đơn hàng.'));
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+        onCancel={() => setConfirmCompleteOrder(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmReleaseHoldId)}
